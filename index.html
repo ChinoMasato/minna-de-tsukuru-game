@@ -82,6 +82,10 @@
     display: block; font-size: 19px; color: #fff; margin-top: 2px;
     overflow-wrap: anywhere;
   }
+  #badges {
+    display: none; font-size: 13px; line-height: 1.7; color: #ffe97a;
+    max-width: 100%; overflow-wrap: break-word;
+  }
   button {
     background: #ffd94d; color: #221c00; border: none; cursor: pointer;
     font-size: 17px; font-weight: bold; padding: 12px 32px; border-radius: 999px;
@@ -137,7 +141,9 @@
           <div>キャッチ<b id="st-catch">0</b></div>
           <div>ベスト<b id="st-best">0</b></div>
           <div>フィーバー<b id="st-fever">0 回</b></div>
+          <div>実績<b id="st-badges">0 / 8</b></div>
         </div>
+        <div id="badges"></div>
         <button id="startBtn">スタート</button>
       </div>
     </div>
@@ -175,6 +181,7 @@ const statsEl = document.getElementById('stats');
 const stageEl = document.getElementById('stage');
 const pauseBtn = document.getElementById('pauseBtn');
 const soundBtn = document.getElementById('soundBtn');
+const badgesEl = document.getElementById('badges');
 
 // ---------- 効果音（ファイル不要: WebAudioでその場で作る） ----------
 let audioCtx = null;
@@ -223,7 +230,7 @@ for (let i = 0; i < 70; i++) {
 // mode: 'idle'（開始前） 'countdown' 'playing' 'paused' 'finished'
 let mode = 'idle';
 let player, stars, particles, popups;
-let score, combo, maxCombo, caught, misses, feverCount;
+let score, combo, maxCombo, caught, misses, feverCount, goldCaught, hazardsAvoided;
 let feverTime = 0;
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
@@ -234,10 +241,48 @@ let pausedFrom = 'playing';
 let best = 0;
 try { best = Number(localStorage.getItem('hoshi-atsume-best')) || 0; } catch (e) { best = 0; }
 
+// ---------- 実績バッジ（ブラウザに保存、終了時に判定） ----------
+const BADGES = [
+  { id: 'first',  name: 'はじめの一歩',   hint: '星を1個キャッチして終了', test: () => caught >= 1 },
+  { id: 'fever',  name: 'フィーバー入門', hint: 'フィーバーを1回発動',     test: () => feverCount >= 1 },
+  { id: 'combo',  name: 'コンボ職人',     hint: '10コンボ達成',            test: () => maxCombo >= 10 },
+  { id: 'gold',   name: '金星ハンター',   hint: '金の星を3個キャッチ',     test: () => goldCaught >= 3 },
+  { id: 'dodge',  name: 'よけ名人',       hint: '黒い星・隕石・バクダンを10個よける', test: () => hazardsAvoided >= 10 },
+  { id: 'nomiss', name: 'ノーミス',       hint: '10個以上キャッチしてミス0', test: () => caught >= 10 && misses === 0 },
+  { id: 'rankA',  name: '星あつめ名人',   hint: '45点以上（A評価）',       test: () => score >= 45 },
+  { id: 'rankS',  name: 'Sランク',        hint: '60点以上（S評価）',       test: () => score >= 60 }
+];
+let unlockedBadges = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem('hoshi-atsume-badges') || '[]');
+  if (Array.isArray(saved)) unlockedBadges = new Set(saved.filter(id => BADGES.some(b => b.id === id)));
+} catch (e) { unlockedBadges = new Set(); }
+
+function badgeSummary() {
+  const names = BADGES.filter(b => unlockedBadges.has(b.id)).map(b => '🏅' + b.name);
+  return names.length ? '実績 ' + names.length + ' / ' + BADGES.length + '：' + names.join('・') : '';
+}
+
+// 終了時に判定し、新しく解除したバッジを返す
+function checkBadges() {
+  const newly = [];
+  for (const b of BADGES) {
+    if (!unlockedBadges.has(b.id) && b.test()) {
+      unlockedBadges.add(b.id);
+      newly.push(b);
+    }
+  }
+  if (newly.length) {
+    try { localStorage.setItem('hoshi-atsume-badges', JSON.stringify([...unlockedBadges])); } catch (e) { /* 保存できない環境では無視 */ }
+  }
+  return newly;
+}
+
 function reset() {
   player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
   stars = []; particles = []; popups = [];
   score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
+  goldCaught = 0; hazardsAvoided = 0;
   feverTime = 0;
   stageEl.classList.remove('fever');
   timeLeft = GAME_TIME; elapsed = 0;
@@ -477,6 +522,7 @@ function onCatch(s) {
     popup(s.x, s.y - 14, '+3秒', '#8fd0ff');
     sfx.gold();
   } else if (s.kind === 'gold' || s.kind === 'big') {
+    if (s.kind === 'gold') goldCaught++;
     combo++;
     const gain = (feverTime > 0 ? 10 : 5) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
     score += gain;
@@ -503,7 +549,7 @@ function onCatch(s) {
 }
 
 function onMiss(s) {
-  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') return; // 黒い星・隕石・バクダンは落として正解
+  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') { hazardsAvoided++; return; } // 黒い星・隕石・バクダンは落として正解
   misses++;
   if (combo >= 2) popup(s.x, H - 14, 'コンボ終了', '#aab4e8');
   combo = 0;
@@ -584,6 +630,7 @@ function start() {
   reset();
   overlay.style.display = 'none';
   statsEl.style.display = 'none';
+  badgesEl.style.display = 'none';
   pauseBtn.textContent = '⏸ 一時停止';
   mode = 'countdown';
   countdownT = 3;
@@ -619,6 +666,12 @@ function finish() {
   document.getElementById('st-catch').textContent = caught;
   document.getElementById('st-best').textContent = best;
   document.getElementById('st-fever').textContent = feverCount + ' 回';
+  const newly = checkBadges();
+  document.getElementById('st-badges').textContent = unlockedBadges.size + ' / ' + BADGES.length;
+  badgesEl.innerHTML = (newly.length
+    ? '🎉 新しい実績：' + newly.map(b => '🏅' + b.name).join('・') + '<br>'
+    : '') + badgeSummary();
+  badgesEl.style.display = badgesEl.innerHTML ? 'block' : 'none';
   stageEl.classList.remove('fever');
   statsEl.style.display = 'grid';
   startBtn.textContent = 'もう一度あそぶ';
@@ -689,6 +742,10 @@ bindHold('leftBtn', -1);
 bindHold('rightBtn', 1);
 
 reset();
+if (unlockedBadges.size) {
+  badgesEl.textContent = badgeSummary();
+  badgesEl.style.display = 'block';
+}
 draw(performance.now());
 </script>
 </body>
