@@ -52,6 +52,27 @@
     background: linear-gradient(90deg, #ffd94d, #ff9d5c);
   }
   #timefill.low { background: #ff5c7a; }
+  #bossinfo {
+    display: flex; flex-wrap: wrap; gap: 4px 16px;
+    justify-content: space-between; align-items: baseline;
+    font-size: 14px; color: #aab4e8; margin-bottom: 8px;
+  }
+  #bossinfo > div { white-space: nowrap; }
+  #bossinfo b { color: #fff; }
+  #bossinfo .warn { color: #ff8fa5; font-weight: bold; }
+  #bossbar { display: none; margin-bottom: 10px; }
+  #bossbar .label {
+    display: flex; justify-content: space-between; gap: 12px;
+    font-size: 13px; font-weight: bold; color: #e6b8ff; margin-bottom: 4px;
+  }
+  #bossbar .label > span { white-space: nowrap; }
+  #bossbar .track {
+    height: 10px; background: #40204a; border-radius: 999px; overflow: hidden;
+  }
+  #bossfill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #b388ff, #ff5c7a);
+  }
   #stage {
     position: relative; width: 100%; aspect-ratio: 3 / 4;
     background: linear-gradient(#1b2650, #0c1230);
@@ -93,8 +114,10 @@
   }
   #controls button {
     background: #2a3770; color: #fff; font-size: 14px;
-    padding: 9px 18px;
+    padding: 9px 18px; user-select: none; -webkit-user-select: none;
   }
+  #controls button.firing { background: #7a4ae2; }
+  .stats div.wide { grid-column: span 2; }
   #pad { display: none; margin-top: 12px; gap: 10px; }
   #pad button {
     width: 64px; height: 56px; font-size: 22px; padding: 0;
@@ -112,7 +135,8 @@
   <h1>⭐ みんなで作るゲーム</h1>
   <p class="sub">テスト用ゲーム「星あつめ」― 30秒で星を何個あつめられる？<br>
   金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
-  落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。</p>
+  落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。<br>
+  スペース長押しで攻撃。星（敵）を10体撃破ごとに惑星ボスが出現！</p>
   <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span></p>
 
   <div id="hud" class="col">
@@ -122,13 +146,21 @@
     <div>ベスト <span id="best">0</span></div>
   </div>
   <div class="col"><div id="timebar"><div id="timefill"></div></div></div>
+  <div id="bossinfo" class="col">
+    <div>撃破数 <b id="kills">0</b> 体</div>
+    <div id="toBossWrap">ボスまで あと <b id="toBoss">10</b> 体</div>
+  </div>
+  <div class="col"><div id="bossbar">
+    <div class="label"><span id="bossName">🪐 惑星ボス</span><span id="bossHpText">HP 0 / 0</span></div>
+    <div class="track"><div id="bossfill"></div></div>
+  </div></div>
 
   <div class="col">
     <div id="stage">
       <canvas id="game" width="360" height="480"></canvas>
       <div id="overlay">
         <h2 id="ov-title">星あつめ</h2>
-        <p id="ov-text">プレイヤー（●）を動かして、落ちてくる星（★）をキャッチしよう。<br>キーボードの ← → キー、または画面タップ／ボタンで移動。<br>オレンジ色の大きな星はボーナス（+5点）、赤ふちの暗い星はお邪魔星（-3点）なので避けよう。</p>
+        <p id="ov-text">プレイヤー（●）を動かして、落ちてくる星（★）をキャッチしよう。<br>キーボードの ← → キー、または画面タップ／ボタンで移動。<br>オレンジ色の大きな星はボーナス（+5点）、赤ふちの暗い星はお邪魔星（-3点）なので避けよう。<br>スペース長押しで攻撃もできる。星を10体撃破すると惑星ボスが出現！</p>
         <div class="stats" id="stats">
           <div>スコア<b id="st-score">0</b></div>
           <div>評価<b id="st-rank">-</b></div>
@@ -137,6 +169,8 @@
           <div>キャッチ<b id="st-catch">0</b></div>
           <div>ベスト<b id="st-best">0</b></div>
           <div>フィーバー<b id="st-fever">0 回</b></div>
+          <div>撃破数<b id="st-kills">0</b></div>
+          <div class="wide">ボス撃破<b id="st-boss">0</b></div>
         </div>
         <button id="startBtn">スタート</button>
       </div>
@@ -144,6 +178,7 @@
   </div>
 
   <div id="controls">
+    <button id="shotBtn" type="button">🔫 攻撃（長押し）</button>
     <button id="pauseBtn" type="button">⏸ 一時停止</button>
     <button id="soundBtn" type="button">🔊 音あり</button>
   </div>
@@ -175,6 +210,28 @@ const statsEl = document.getElementById('stats');
 const stageEl = document.getElementById('stage');
 const pauseBtn = document.getElementById('pauseBtn');
 const soundBtn = document.getElementById('soundBtn');
+const shotBtn = document.getElementById('shotBtn');
+const killsEl = document.getElementById('kills');
+const toBossWrap = document.getElementById('toBossWrap');
+const bossbarEl = document.getElementById('bossbar');
+const bossNameEl = document.getElementById('bossName');
+const bossHpTextEl = document.getElementById('bossHpText');
+const bossfillEl = document.getElementById('bossfill');
+
+// ---------- ボス戦の設定 ----------
+const BOSS_EVERY = 10;    // 何体撃破ごとにボスが出るか
+const BOSS_TIME = 25;     // ボス戦の制限時間（秒）
+const BOSS_HP_BONUS = 20; // ボスHP = 呼び出しまでに倒した敵10体のHP合計 + 20 × ボスの番号
+// 敵（星）のHP: ボスのHP計算にも使う。とけいは敵ではないので対象外
+const STAR_HP = { normal: 3, gold: 5, big: 6, dark: 8, meteor: 6, bomb: 8 };
+// 惑星ボスの色セット（ボスの番号で切り替わる）
+const PLANETS = [
+  { body: '#b388ff', dark: '#7a4ae2', ring: '#e6b8ff', name: 'むらさき惑星' },
+  { body: '#ff9d5c', dark: '#d96c2c', ring: '#ffd9a8', name: 'ほのお惑星' },
+  { body: '#7ee8fa', dark: '#2c8fd9', ring: '#c8f4ff', name: 'こおり惑星' },
+  { body: '#95d475', dark: '#4a9e3f', ring: '#d8ffc8', name: 'しんりょく惑星' },
+  { body: '#ff8fa5', dark: '#d92c4a', ring: '#ffd0da', name: 'ルビー惑星' }
+];
 
 // ---------- 効果音（ファイル不要: WebAudioでその場で作る） ----------
 let audioCtx = null;
@@ -199,6 +256,11 @@ function beep(freq, dur, type, vol, delay) {
   osc.start(t0); osc.stop(t0 + dur);
 }
 const sfx = {
+  shot() { beep(920, 0.05, 'square', 0.03); },
+  hit() { beep(300, 0.05, 'triangle', 0.06); },
+  bossAppear() { beep(98, 0.4, 'sawtooth', 0.1); beep(147, 0.4, 'sawtooth', 0.1, 0.15); },
+  bossHit() { beep(180, 0.06, 'square', 0.05); },
+  bossDown() { [784, 659, 523, 392, 262].forEach((f, i) => beep(f, 0.16, 'sine', 0.11, i * 0.09)); },
   catchStar(combo) { beep(520 + Math.min(combo, 12) * 35, 0.12, 'sine', 0.12); },
   gold() { beep(880, 0.1, 'sine', 0.12); beep(1320, 0.16, 'sine', 0.12, 0.08); },
   dark() { beep(160, 0.25, 'sawtooth', 0.08); },
@@ -222,8 +284,12 @@ for (let i = 0; i < 70; i++) {
 // ---------- ゲームの状態 ----------
 // mode: 'idle'（開始前） 'countdown' 'playing' 'paused' 'finished'
 let mode = 'idle';
-let player, stars, particles, popups;
+let player, stars, bullets, particles, popups;
 let score, combo, maxCombo, caught, misses, feverCount;
+let defeats, bossHpPool, bossDownCount;
+let nextBossAt, bossNumber, boss; // boss: null か {hp,maxHp,x,y,r,t,timeLeft,hitT,dropT,name}
+let firing = false;
+let lastShot = 0;
 let feverTime = 0;
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
@@ -236,8 +302,11 @@ try { best = Number(localStorage.getItem('hoshi-atsume-best')) || 0; } catch (e)
 
 function reset() {
   player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
-  stars = []; particles = []; popups = [];
+  stars = []; bullets = []; particles = []; popups = [];
   score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
+  defeats = 0; bossHpPool = 0; bossDownCount = 0;
+  nextBossAt = BOSS_EVERY; bossNumber = 0; boss = null;
+  firing = false; lastShot = 0;
   feverTime = 0;
   stageEl.classList.remove('fever');
   timeLeft = GAME_TIME; elapsed = 0;
@@ -253,14 +322,26 @@ function updateHud() {
   bestEl.textContent = best;
   const ratio = Math.max(0, timeLeft / GAME_TIME);
   timefillEl.style.width = (ratio * 100) + '%';
-  timefillEl.classList.toggle('low', timeLeft <= 5.5 && mode === 'playing');
+  timefillEl.classList.toggle('low', timeLeft <= 5.5 && mode === 'playing' && !boss);
+  killsEl.textContent = defeats;
+  if (boss) {
+    toBossWrap.innerHTML = '<span class="warn">ボス戦！ 残り <b>' + Math.max(0, Math.ceil(boss.timeLeft)) + ' 秒</b></span>';
+    bossbarEl.style.display = 'block';
+    bossNameEl.textContent = '🪐 惑星ボス' + bossNumber + '体目（' + boss.name + '）';
+    bossHpTextEl.textContent = 'HP ' + Math.max(0, boss.hp) + ' / ' + boss.maxHp;
+    bossfillEl.style.width = Math.max(0, boss.hp / boss.maxHp * 100) + '%';
+  } else {
+    toBossWrap.innerHTML = 'ボスまで あと <b>' + Math.max(0, nextBossAt - defeats) + '</b> 体';
+    bossbarEl.style.display = 'none';
+  }
 }
 
 // ---------- 星・演出 ----------
-function spawnStar() {
+function spawnStar(fromBoss) {
   const roll = Math.random();
   let kind = 'normal';
-  if (roll < 0.05) kind = 'clock';
+  if (fromBoss) kind = 'dark';
+  else if (roll < 0.05) kind = 'clock';
   else if (roll < 0.09) kind = 'big';
   else if (elapsed > 5 && roll < 0.18) kind = 'meteor';
   else if (elapsed > 5 && roll < 0.25) kind = 'dark';
@@ -268,6 +349,7 @@ function spawnStar() {
   else if (roll < 0.36) kind = 'gold';
   stars.push({
     kind: kind,
+    hp: STAR_HP[kind] || 0, maxHp: STAR_HP[kind] || 0, hitT: 0,
     x: 22 + Math.random() * (W - 44),
     y: -22,
     r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : 10,
@@ -351,6 +433,55 @@ function drawStarShape(x, y, r, rot, fill, stroke) {
   ctx.restore();
 }
 
+// 惑星ボス: 本体＋クレーター＋輪＋怒り顔
+function drawBoss() {
+  if (!boss) return;
+  const p = PLANETS[(bossNumber - 1) % PLANETS.length];
+  ctx.save();
+  ctx.translate(boss.x, boss.y);
+  ctx.save();
+  ctx.rotate(-0.35);
+  ctx.strokeStyle = p.ring;
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, boss.r + 22, boss.r * 0.36, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = p.body;
+  ctx.beginPath();
+  ctx.arc(0, 0, boss.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = p.dark;
+  ctx.globalAlpha = 0.55;
+  ctx.beginPath();
+  ctx.arc(-14, -8, 9, 0, Math.PI * 2);
+  ctx.arc(12, 10, 7, 0, Math.PI * 2);
+  ctx.arc(16, -16, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#221033';
+  ctx.beginPath();
+  ctx.arc(-10, 2, 3.2, 0, Math.PI * 2);
+  ctx.arc(10, 2, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#221033';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-16, -10); ctx.lineTo(-4, -6);
+  ctx.moveTo(16, -10); ctx.lineTo(4, -6);
+  ctx.stroke();
+  if (boss.hitT > 0) {
+    ctx.globalAlpha = Math.min(0.7, boss.hitT * 6);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(0, 0, boss.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 function draw(now) {
   ctx.save();
   ctx.clearRect(0, 0, W, H);
@@ -365,6 +496,7 @@ function draw(now) {
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.fill();
   }
+  drawBoss();
   for (const s of stars) {
     if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
     else if (s.kind === 'big') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ff9d00');
@@ -373,6 +505,21 @@ function draw(now) {
     else if (s.kind === 'clock') drawClock(s.x, s.y, s.r);
     else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a');
     else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null);
+    if (s.hitT > 0 && s.kind !== 'clock') drawStarShape(s.x, s.y, s.r, s.rot, 'rgba(255,255,255,.65)', null);
+    // ダメージを受けた敵だけHPバーを出す
+    if (s.maxHp > 0 && s.hp < s.maxHp) {
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.fillRect(s.x - 14, s.y - s.r - 10, 28, 4);
+      ctx.fillStyle = '#7ee8fa';
+      ctx.fillRect(s.x - 14, s.y - s.r - 10, 28 * Math.max(0, s.hp / s.maxHp), 4);
+    }
+  }
+  // 弾
+  ctx.fillStyle = '#aef3ff';
+  for (const b of bullets) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 3.4, 0, Math.PI * 2);
+    ctx.fill();
   }
   if (flashT > 0) {
     ctx.fillStyle = 'rgba(255, 60, 60, 0.25)';
@@ -452,6 +599,101 @@ function draw(now) {
   ctx.restore();
 }
 
+// ---------- 撃破とボス ----------
+// 敵を1体撃破したときの共通処理（キャッチ・射撃どちらでも呼ぶ）
+function countDefeat(s) {
+  defeats++;
+  if (boss) {
+    // ボス戦中は、その敵のHP分だけボスにもダメージ（次のボスのHPには数えない）
+    damageBoss(s.maxHp);
+  } else {
+    // ボス戦の外で倒した敵のHPが、次のボスのHPの元になる
+    bossHpPool += s.maxHp;
+  }
+  checkBossSpawn();
+}
+
+// 撃ち落としたときの得点（キャッチと同じルール: フィーバー2倍・コンボボーナス込み）
+function defeatByShot(s) {
+  if (s.kind === 'dark' || s.kind === 'bomb' || s.kind === 'meteor') {
+    // お邪魔系は撃ち落とすと +2点（キャッチ時のペナルティなし）
+    score += 2;
+    burst(s.x, s.y, '#c8b8ff', 10);
+    popup(s.x, s.y - 14, '+2', '#c8b8ff');
+    sfx.hit();
+  } else if (s.kind === 'gold' || s.kind === 'big') {
+    combo++;
+    const gain = (feverTime > 0 ? 10 : 5) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
+    score += gain;
+    burst(s.x, s.y, '#ffe97a', 16);
+    popup(s.x, s.y - 14, '+' + gain, '#ffe97a');
+    sfx.gold();
+  } else {
+    combo++;
+    const gain = (feverTime > 0 ? 2 : 1) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
+    score += gain;
+    burst(s.x, s.y, '#ffd94d', 8);
+    popup(s.x, s.y - 14, '+' + gain, '#ffd94d');
+    sfx.hit();
+  }
+  if (combo > maxCombo) maxCombo = combo;
+  countDefeat(s);
+}
+
+function checkBossSpawn() {
+  if (boss) return;
+  if (defeats >= nextBossAt) {
+    nextBossAt += BOSS_EVERY;
+    startBoss();
+  }
+}
+
+function startBoss() {
+  bossNumber++;
+  const p = PLANETS[(bossNumber - 1) % PLANETS.length];
+  // 体力: このボスを呼ぶまでに倒した敵（10体）のHP合計 + 20 × ボスの番号
+  // ※全累計にすると後半のボスが制限時間内に倒せなくなるため、呼び出し分（10体分）の合計を使う
+  const maxHp = bossHpPool + BOSS_HP_BONUS * bossNumber;
+  bossHpPool = 0;
+  boss = {
+    hp: maxHp, maxHp: maxHp,
+    x: W / 2, y: 84, r: 44, t: 0,
+    timeLeft: BOSS_TIME, hitT: 0, dropT: 2.2,
+    name: p.name
+  };
+  popup(W / 2, 170, '惑星ボス出現！', '#e6b8ff');
+  shakeT = 0.3;
+  sfx.bossAppear();
+  updateHud();
+}
+
+function damageBoss(amount) {
+  if (!boss) return;
+  boss.hp -= amount;
+  boss.hitT = 0.12;
+  if (boss.hp <= 0) {
+    const bx = boss.x, by = boss.y;
+    boss = null;
+    bossDownCount++;
+    score += 25;
+    timeLeft = Math.min(GAME_TIME, timeLeft + 3);
+    burst(bx, by, '#e6b8ff', 42);
+    burst(bx, by, '#ffd94d', 24);
+    popup(bx, by, 'ボス撃破！ +25', '#e6b8ff');
+    shakeT = 0.4;
+    sfx.bossDown();
+    // 次のボスは、ここからさらに10体倒したら出現（ボス戦中の撃破は数えない）
+    nextBossAt = defeats + BOSS_EVERY;
+  }
+}
+
+function bossEscapes() {
+  popup(boss.x, boss.y + 70, 'ボスが逃げた…', '#aab4e8');
+  boss = null;
+  sfx.miss();
+  nextBossAt = defeats + BOSS_EVERY;
+}
+
 // ---------- 進行 ----------
 function onCatch(s) {
   caught++;
@@ -491,6 +733,8 @@ function onCatch(s) {
     popup(s.x, s.y - 14, '+' + gain, feverTime > 0 ? '#ff85b3' : '#ffd94d');
     sfx.catchStar(combo);
   }
+  // 通常・金・ビッグ星のキャッチは「撃破」として数える（お邪魔系ととけいは数えない）
+  if (s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big') countDefeat(s);
   if (combo > maxCombo) maxCombo = combo;
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
   if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
@@ -512,15 +756,36 @@ function onMiss(s) {
 
 function step(dt, now) {
   elapsed += dt;
-  timeLeft -= dt;
-  if (timeLeft <= 0) { timeLeft = 0; updateHud(); finish(); return; }
-
-  if (feverTime > 0) {
-    feverTime = Math.max(0, feverTime - dt);
-    if (feverTime === 0) { stageEl.classList.remove('fever'); combo = 0; } // 終了時にコンボをリセット（PR #3）
+  if (boss) {
+    // ボス戦中は本体タイマーとフィーバーを止め、ボスの制限時間を減らす
+    boss.timeLeft -= dt;
+    boss.t += dt;
+    boss.x = W / 2 + Math.sin(boss.t * 0.7) * 105;
+    if (boss.hitT > 0) boss.hitT -= dt;
+    boss.dropT -= dt;
+    if (boss.dropT <= 0) {
+      boss.dropT = 2.2;
+      spawnStar(true); // ボスはお邪魔星を落としてくる
+      stars[stars.length - 1].x = Math.max(22, Math.min(W - 22, boss.x));
+    }
+    if (boss && boss.timeLeft <= 0) bossEscapes();
+  } else {
+    timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; updateHud(); finish(); return; }
+    if (feverTime > 0) {
+      feverTime = Math.max(0, feverTime - dt);
+      if (feverTime === 0) { stageEl.classList.remove('fever'); combo = 0; } // 終了時にコンボをリセット（PR #3）
+    }
   }
-  const spawnInterval = feverTime > 0 ? 190 : Math.max(300, 520 - elapsed * 7);
-  if (now - lastSpawn > spawnInterval) { spawnStar(); lastSpawn = now; }
+  const spawnInterval = boss ? 720 : (feverTime > 0 ? 190 : Math.max(300, 520 - elapsed * 7));
+  if (now - lastSpawn > spawnInterval) { spawnStar(false); lastSpawn = now; }
+
+  // 攻撃: 長押し中は一定間隔で弾を撃つ
+  if (firing && now - lastShot > 130) {
+    lastShot = now;
+    bullets.push({ x: player.x, y: player.y - 18 });
+    sfx.shot();
+  }
 
   const prevX = player.x;
   player.x += moveDir * player.speed * dt;
@@ -530,9 +795,33 @@ function step(dt, now) {
   player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 14);
   if (player.squash > 0) player.squash -= dt;
 
+  // 弾の移動と命中（ボス→星の順に判定、とけいには当たらない）
+  bullets = bullets.filter(b => {
+    b.y -= 560 * dt;
+    if (b.y < -10) return false;
+    if (boss && Math.hypot(b.x - boss.x, b.y - boss.y) < boss.r + 4) {
+      damageBoss(1);
+      sfx.bossHit();
+      return false;
+    }
+    for (const s of stars) {
+      if (s.kind === 'clock') continue;
+      if (Math.hypot(b.x - s.x, b.y - s.y) < s.r + 6) {
+        s.hp -= 1;
+        s.hitT = 0.1;
+        if (s.hp <= 0) s.deadByShot = true;
+        else sfx.hit();
+        return false;
+      }
+    }
+    return true;
+  });
+
   stars = stars.filter(s => {
     s.y += s.speed * dt;
     s.rot += dt * 2;
+    if (s.hitT > 0) s.hitT -= dt;
+    if (s.deadByShot) { defeatByShot(s); return false; }
     const dx = s.x - player.x, dy = s.y - player.y;
     if (dx * dx + dy * dy < (s.r + player.r) * (s.r + player.r)) {
       onCatch(s);
@@ -581,6 +870,7 @@ function loop(t) {
 
 function start() {
   ensureAudio();
+  startBtn.blur();
   reset();
   overlay.style.display = 'none';
   statsEl.style.display = 'none';
@@ -604,6 +894,8 @@ function rankOf(s) {
 
 function finish() {
   mode = 'finished';
+  firing = false;
+  shotBtn.classList.remove('firing');
   cancelAnimationFrame(rafId);
   if (score > best) {
     best = score;
@@ -619,6 +911,8 @@ function finish() {
   document.getElementById('st-catch').textContent = caught;
   document.getElementById('st-best').textContent = best;
   document.getElementById('st-fever').textContent = feverCount + ' 回';
+  document.getElementById('st-kills').textContent = defeats;
+  document.getElementById('st-boss').textContent = bossDownCount;
   stageEl.classList.remove('fever');
   statsEl.style.display = 'grid';
   startBtn.textContent = 'もう一度あそぶ';
@@ -647,9 +941,23 @@ soundBtn.addEventListener('click', () => {
   if (soundOn) { ensureAudio(); sfx.go(); }
 });
 
+// 攻撃ボタン（長押し）
+function bindFire(el) {
+  const on = e => { e.preventDefault(); ensureAudio(); firing = true; el.classList.add('firing'); };
+  const off = () => { firing = false; el.classList.remove('firing'); };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointerleave', off);
+  el.addEventListener('pointercancel', off);
+}
+bindFire(shotBtn);
+
 document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { moveDir = -1; e.preventDefault(); }
   if (e.key === 'ArrowRight') { moveDir = 1; e.preventDefault(); }
+  if ((e.key === ' ' || e.key === 'j' || e.key === 'J') && (mode === 'playing' || mode === 'countdown')) {
+    firing = true; shotBtn.classList.add('firing'); e.preventDefault();
+  }
   if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape')) togglePause();
   if ((e.key === ' ' || e.key === 'Enter') && (mode === 'idle' || mode === 'finished')) {
     e.preventDefault(); start();
@@ -661,7 +969,11 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('keyup', e => {
   if (e.key === 'ArrowLeft' && moveDir === -1) moveDir = 0;
   if (e.key === 'ArrowRight' && moveDir === 1) moveDir = 0;
+  if (e.key === ' ' || e.key === 'j' || e.key === 'J') {
+    firing = false; shotBtn.classList.remove('firing');
+  }
 });
+window.addEventListener('blur', () => { firing = false; moveDir = 0; shotBtn.classList.remove('firing'); });
 
 // タップ／ドラッグで移動
 function pointerMove(e) {
