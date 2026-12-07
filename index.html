@@ -113,7 +113,7 @@
   <p class="sub">テスト用ゲーム「星あつめ」― 30秒で星を何個あつめられる？<br>
   金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
   落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span></p>
+  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span> ／ <span class="bonus">✦ 星座完成 +10</span></p>
 
   <div id="hud" class="col">
     <div>スコア <span id="score">0</span></div>
@@ -137,6 +137,7 @@
           <div>キャッチ<b id="st-catch">0</b></div>
           <div>ベスト<b id="st-best">0</b></div>
           <div>フィーバー<b id="st-fever">0 回</b></div>
+          <div>星座完成<b id="st-constellation">0 回</b></div>
         </div>
         <button id="startBtn">スタート</button>
       </div>
@@ -205,7 +206,8 @@ const sfx = {
   miss() { beep(220, 0.1, 'triangle', 0.05); },
   count() { beep(440, 0.09, 'sine', 0.1); },
   go() { beep(880, 0.2, 'sine', 0.12); },
-  finish() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.18, 'sine', 0.11, i * 0.11)); }
+  finish() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.18, 'sine', 0.11, i * 0.11)); },
+  constellation() { [784, 988, 1175, 1568].forEach((f, i) => beep(f, 0.22, 'sine', 0.12, i * 0.09)); }
 };
 
 // ---------- 背景の星空（瞬き用に最初に作っておく） ----------
@@ -222,8 +224,8 @@ for (let i = 0; i < 70; i++) {
 // ---------- ゲームの状態 ----------
 // mode: 'idle'（開始前） 'countdown' 'playing' 'paused' 'finished'
 let mode = 'idle';
-let player, stars, particles, popups;
-let score, combo, maxCombo, caught, misses, feverCount;
+let player, stars, particles, popups, shootingStars;
+let score, combo, maxCombo, caught, misses, feverCount, constellationDone;
 let feverTime = 0;
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
@@ -234,10 +236,47 @@ let pausedFrom = 'playing';
 let best = 0;
 try { best = Number(localStorage.getItem('hoshi-atsume-best')) || 0; } catch (e) { best = 0; }
 
+// ---------- 星座（星をキャッチするたびに1つずつ光る） ----------
+const CONSTELLATIONS = [
+  { name: '北斗七星', points: [[55,165],[95,153],[135,160],[168,143],[205,120],[250,107],[300,123]],
+    edges: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]] },
+  { name: 'カシオペア座', points: [[55,110],[115,165],[180,115],[245,165],[305,105]],
+    edges: [[0,1],[1,2],[2,3],[3,4]] },
+  { name: 'オリオン座', points: [[110,85],[250,85],[150,155],[180,165],[210,155],[125,230],[240,230]],
+    edges: [[0,2],[1,4],[2,3],[3,4],[2,5],[4,6]] }
+];
+let constellationIndex = 0;
+let constellationLit = 0;
+let constellationGlowT = 0;
+
+function lightConstellationStar() {
+  if (constellationGlowT > 0) return; // 完成の余韻のあいだは次の星座に進まない
+  const c = CONSTELLATIONS[constellationIndex];
+  constellationLit++;
+  if (constellationLit >= c.points.length) {
+    constellationDone++;
+    constellationGlowT = 2.2;
+    score += 10;
+    popup(W / 2, 250, '✦ ' + c.name + ' 完成! +10', '#ffe97a', 1.6);
+    sfx.constellation();
+    // 流れ星シャワー
+    for (let i = 0; i < 18; i++) {
+      shootingStars.push({
+        x: -60 + Math.random() * (W + 40),
+        y: -140 + Math.random() * 160,
+        vx: 260 + Math.random() * 170,
+        vy: 180 + Math.random() * 130,
+        life: 1.1 + Math.random() * 0.7
+      });
+    }
+  }
+}
+
 function reset() {
   player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
-  stars = []; particles = []; popups = [];
-  score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
+  stars = []; particles = []; popups = []; shootingStars = [];
+  score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0; constellationDone = 0;
+  constellationIndex = 0; constellationLit = 0; constellationGlowT = 0;
   feverTime = 0;
   stageEl.classList.remove('fever');
   timeLeft = GAME_TIME; elapsed = 0;
@@ -286,8 +325,8 @@ function burst(x, y, color, n) {
     });
   }
 }
-function popup(x, y, text, color) {
-  popups.push({ x: x, y: y, text: text, color: color, life: 0.8 });
+function popup(x, y, text, color, life) {
+  popups.push({ x: x, y: y, text: text, color: color, life: life || 0.8 });
 }
 
 function drawMeteor(x, y, r, rot) {
@@ -364,6 +403,52 @@ function draw(now) {
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // 星座（うっすら見えるガイドが、キャッチのたびに光っていく）
+  {
+    const c = CONSTELLATIONS[constellationIndex];
+    const glow = constellationGlowT > 0;
+    ctx.lineWidth = glow ? 2.5 : 1.5;
+    for (const e of c.edges) {
+      const a = c.points[e[0]], b = c.points[e[1]];
+      const litEdge = e[0] < constellationLit && e[1] < constellationLit;
+      ctx.strokeStyle = litEdge
+        ? 'rgba(255,233,140,' + (glow ? 0.95 : 0.65) + ')'
+        : 'rgba(170,180,232,0.16)';
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    c.points.forEach((pt, i) => {
+      if (i < constellationLit) {
+        const pulse = 1 + 0.25 * Math.sin(now / 180 + i);
+        ctx.fillStyle = 'rgba(255,217,77,0.25)';
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], 9 * pulse, 0, Math.PI * 2); ctx.fill();
+        drawStarShape(pt[0], pt[1], 5.5, 0, '#ffe97a', null);
+      } else {
+        ctx.fillStyle = 'rgba(205,214,255,0.35)';
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+    if (mode === 'playing' || mode === 'countdown' || mode === 'paused') {
+      ctx.fillStyle = 'rgba(205,214,255,0.85)';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('✦ ' + c.name + ' ' + constellationLit + '/' + c.points.length, 12, 58);
+    }
+  }
+  // 流れ星シャワー
+  for (const sh of shootingStars) {
+    const alpha = Math.max(0, Math.min(1, sh.life));
+    const grad = ctx.createLinearGradient(sh.x, sh.y, sh.x - sh.vx * 0.22, sh.y - sh.vy * 0.22);
+    grad.addColorStop(0, 'rgba(255,255,255,' + alpha + ')');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sh.x, sh.y);
+    ctx.lineTo(sh.x - sh.vx * 0.22, sh.y - sh.vy * 0.22);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+    ctx.beginPath(); ctx.arc(sh.x, sh.y, 2, 0, Math.PI * 2); ctx.fill();
   }
   for (const s of stars) {
     if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
@@ -491,6 +576,7 @@ function onCatch(s) {
     popup(s.x, s.y - 14, '+' + gain, feverTime > 0 ? '#ff85b3' : '#ffd94d');
     sfx.catchStar(combo);
   }
+  if (s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big') lightConstellationStar();
   if (combo > maxCombo) maxCombo = combo;
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
   if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
@@ -557,6 +643,18 @@ function updateFx(dt) {
     p.life -= dt; p.y -= 34 * dt;
     return p.life > 0;
   });
+  shootingStars = shootingStars.filter(sh => {
+    sh.life -= dt;
+    sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+    return sh.life > 0 && sh.x < W + 80 && sh.y < H + 80;
+  });
+  if (constellationGlowT > 0) {
+    constellationGlowT -= dt;
+    if (constellationGlowT <= 0) {
+      constellationIndex = (constellationIndex + 1) % CONSTELLATIONS.length;
+      constellationLit = 0;
+    }
+  }
 }
 
 function loop(t) {
@@ -619,6 +717,7 @@ function finish() {
   document.getElementById('st-catch').textContent = caught;
   document.getElementById('st-best').textContent = best;
   document.getElementById('st-fever').textContent = feverCount + ' 回';
+  document.getElementById('st-constellation').textContent = constellationDone + ' 回';
   stageEl.classList.remove('fever');
   statsEl.style.display = 'grid';
   startBtn.textContent = 'もう一度あそぶ';
