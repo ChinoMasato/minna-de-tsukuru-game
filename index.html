@@ -1087,6 +1087,7 @@ function damageBoss(amount) {
     burst(bx, by, '#e6b8ff', 42);
     burst(bx, by, '#ffd94d', 24);
     popup(bx, by, 'ボス撃破！ +25', '#e6b8ff');
+    hitstopT = Math.max(hitstopT, 0.15);
     shakeT = 0.4;
     sfx.bossDown();
     // 次のボスは、ここからさらに10体倒したら出現（ボス戦中の撃破は数えない）
