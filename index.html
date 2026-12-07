@@ -159,6 +159,12 @@
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
+
+// ブルーム用オフスクリーン（半分の解像度に縮小してから引き伸ばすことで光をにじませる）
+const bloomCanvas = document.createElement('canvas');
+bloomCanvas.width = W / 2;
+bloomCanvas.height = H / 2;
+const bctx = bloomCanvas.getContext('2d');
 const GAME_TIME = 30;
 
 const scoreEl = document.getElementById('score');
@@ -283,11 +289,13 @@ function popup(x, y, text, color) {
   popups.push({ x: x, y: y, text: text, color: color, life: 0.8 });
 }
 
-function drawStarShape(x, y, r, rot, fill, stroke) {
+function drawStarShape(x, y, r, rot, fill, stroke, glow) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.fillStyle = fill;
+  // 星そのものにグロー（ブルームの下地）。ダーク星は輪郭だけ赤く光らせる
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 16; }
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const rad = i % 2 === 0 ? r : r * 0.45;
@@ -296,7 +304,29 @@ function drawStarShape(x, y, r, rot, fill, stroke) {
   }
   ctx.closePath();
   ctx.fill();
+  ctx.fill();
+  ctx.shadowBlur = 0;
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+  // 中心のハイライト（ダーク星以外）
+  if (fill !== '#3a3f5c') {
+    ctx.fillStyle = 'rgba(255, 246, 200, .85)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ブルームパス：描画済みの画面を半分に縮小→ぼかして加算合成で重ねる
+function applyBloom() {
+  bctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+  bctx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  if ('filter' in ctx) ctx.filter = 'blur(6px)';
+  ctx.globalAlpha = 0.8;
+  ctx.drawImage(bloomCanvas, 0, 0, W, H);
+  ctx.drawImage(bloomCanvas, 0, 0, W, H);
   ctx.restore();
 }
 
@@ -315,9 +345,9 @@ function draw(now) {
     ctx.fill();
   }
   for (const s of stars) {
-    if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
-    else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a');
-    else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null);
+    if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700', 'rgba(255, 190, 40, .95)');
+    else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a', 'rgba(255, 92, 122, .55)');
+    else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null, 'rgba(255, 190, 40, .95)');
   }
   // キャッチ時のキラキラ
   for (const p of particles) {
@@ -353,10 +383,13 @@ function draw(now) {
   ctx.rotate(player.tilt);
   const sq = player.squash > 0 ? 0.82 : 1;
   ctx.scale(2 - sq > 1.18 ? 1.18 : 2 - sq, sq);
+  ctx.shadowColor = 'rgba(80, 190, 255, .9)';
+  ctx.shadowBlur = 16;
   ctx.fillStyle = '#57c7ff';
   ctx.beginPath();
   ctx.arc(0, 0, player.r, 0, Math.PI * 2);
   ctx.fill();
+  ctx.shadowBlur = 0;
   ctx.fillStyle = '#0c2a44';
   ctx.beginPath();
   ctx.arc(-5, -3, 2.4, 0, Math.PI * 2);
@@ -391,6 +424,7 @@ function draw(now) {
     ctx.fillText('一時停止中', W / 2, H / 2 + 10);
   }
   ctx.restore();
+  applyBloom();
 }
 
 // ---------- 進行 ----------
