@@ -129,6 +129,7 @@
     text-align: center; line-height: 1.6; max-width: 480px;
     overflow-wrap: break-word;
   }
+  #badges { margin-top: 10px; font-size: 13px; color: #ffd94d; line-height: 1.7; display: none; max-width: 320px; text-align: center; }
 </style>
 </head>
 <body>
@@ -170,8 +171,10 @@
           <div>ベスト<b id="st-best">0</b></div>
           <div>フィーバー<b id="st-fever">0 回</b></div>
           <div>撃破数<b id="st-kills">0</b></div>
-          <div class="wide">ボス撃破<b id="st-boss">0</b></div>
+          <div>ボス撃破<b id="st-boss">0</b></div>
+          <div>実績<b id="st-badges">0 / 8</b></div>
         </div>
+        <div id="badges"></div>
         <button id="startBtn">スタート</button>
       </div>
     </div>
@@ -207,6 +210,7 @@ const ovTitle = document.getElementById('ov-title');
 const ovText = document.getElementById('ov-text');
 const startBtn = document.getElementById('startBtn');
 const statsEl = document.getElementById('stats');
+const badgesEl = document.getElementById('badges');
 const stageEl = document.getElementById('stage');
 const pauseBtn = document.getElementById('pauseBtn');
 const soundBtn = document.getElementById('soundBtn');
@@ -290,6 +294,7 @@ let defeats, bossHpPool, bossDownCount;
 let nextBossAt, bossNumber, boss; // boss: null か {hp,maxHp,x,y,r,t,timeLeft,hitT,dropT,name}
 let firing = false;
 let lastShot = 0;
+let goldCaught, hazardsAvoided;
 let feverTime = 0;
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
@@ -300,6 +305,38 @@ let pausedFrom = 'playing';
 let best = 0;
 try { best = Number(localStorage.getItem('hoshi-atsume-best')) || 0; } catch (e) { best = 0; }
 
+// ---------- 実績バッジ（PR #11、ブラウザに保存、終了時に判定） ----------
+const BADGES = [
+  { id: 'first',  name: 'はじめの一歩',   hint: '星を1個キャッチして終了', test: () => caught >= 1 },
+  { id: 'fever',  name: 'フィーバー入門', hint: 'フィーバーを1回発動',     test: () => feverCount >= 1 },
+  { id: 'combo',  name: 'コンボ職人',     hint: '10コンボ達成',            test: () => maxCombo >= 10 },
+  { id: 'gold',   name: '金星ハンター',   hint: '金の星を3個キャッチ',     test: () => goldCaught >= 3 },
+  { id: 'dodge',  name: 'よけ名人',       hint: 'お邪魔系を10個よける',     test: () => hazardsAvoided >= 10 },
+  { id: 'nomiss', name: 'ノーミス',       hint: '10個以上キャッチしてミス0', test: () => caught >= 10 && misses === 0 },
+  { id: 'rankA',  name: '星あつめ名人',   hint: '45点以上（A評価）',       test: () => score >= 45 },
+  { id: 'rankS',  name: 'Sランク',        hint: '60点以上（S評価）',       test: () => score >= 60 }
+];
+let unlockedBadges = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem('hoshi-atsume-badges') || '[]');
+  if (Array.isArray(saved)) unlockedBadges = new Set(saved.filter(id => BADGES.some(b => b.id === id)));
+} catch (e) { unlockedBadges = new Set(); }
+function badgeSummary() {
+  const names = BADGES.filter(b => unlockedBadges.has(b.id)).map(b => '🏅' + b.name);
+  return names.length ? '実績 ' + names.length + ' / ' + BADGES.length + '：' + names.join('・') : '';
+}
+function checkBadges() {
+  const newly = [];
+  for (const b of BADGES) {
+    if (!unlockedBadges.has(b.id) && b.test()) { unlockedBadges.add(b.id); newly.push(b); }
+  }
+  if (newly.length) {
+    try { localStorage.setItem('hoshi-atsume-badges', JSON.stringify([...unlockedBadges])); } catch (e) { /* 保存できない環境では無視 */ }
+  }
+  return newly;
+}
+let rings = [];
+
 function reset() {
   player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
   stars = []; bullets = []; particles = []; popups = [];
@@ -307,6 +344,8 @@ function reset() {
   defeats = 0; bossHpPool = 0; bossDownCount = 0;
   nextBossAt = BOSS_EVERY; bossNumber = 0; boss = null;
   firing = false; lastShot = 0;
+  goldCaught = 0; hazardsAvoided = 0;
+  rings = [];
   feverTime = 0;
   stageEl.classList.remove('fever');
   timeLeft = GAME_TIME; elapsed = 0;
@@ -416,11 +455,12 @@ function drawClock(x, y, r) {
   ctx.restore();
 }
 
-function drawStarShape(x, y, r, rot, fill, stroke) {
+function drawStarShape(x, y, r, rot, fill, stroke, glow) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.fillStyle = fill;
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 16; }
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const rad = i % 2 === 0 ? r : r * 0.45;
@@ -429,6 +469,13 @@ function drawStarShape(x, y, r, rot, fill, stroke) {
   }
   ctx.closePath();
   ctx.fill();
+  ctx.shadowBlur = 0;
+  if (fill !== '#3a3f5c') {
+    ctx.fillStyle = 'rgba(255, 246, 200, .85)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.restore();
 }
@@ -482,6 +529,23 @@ function drawBoss() {
   ctx.restore();
 }
 
+// ブルーム用オフスクリーン（PR #12）
+const bloomCanvas = document.createElement('canvas');
+bloomCanvas.width = W / 2;
+bloomCanvas.height = H / 2;
+const bctx = bloomCanvas.getContext('2d');
+function applyBloom() {
+  bctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+  bctx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  if ('filter' in ctx) ctx.filter = 'blur(6px)';
+  ctx.globalAlpha = 0.8;
+  ctx.drawImage(bloomCanvas, 0, 0, W, H);
+  ctx.drawImage(bloomCanvas, 0, 0, W, H);
+  ctx.restore();
+}
+
 function draw(now) {
   ctx.save();
   ctx.clearRect(0, 0, W, H);
@@ -498,13 +562,13 @@ function draw(now) {
   }
   drawBoss();
   for (const s of stars) {
-    if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
-    else if (s.kind === 'big') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ff9d00');
+    if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700', 'rgba(255, 190, 40, .95)');
+    else if (s.kind === 'big') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ff9d00', 'rgba(255, 190, 40, .95)');
     else if (s.kind === 'meteor') drawMeteor(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'bomb') drawBomb(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'clock') drawClock(s.x, s.y, s.r);
-    else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a');
-    else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null);
+    else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a', 'rgba(255, 92, 122, .55)');
+    else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null, 'rgba(255, 190, 40, .95)');
     if (s.hitT > 0 && s.kind !== 'clock') drawStarShape(s.x, s.y, s.r, s.rot, 'rgba(255,255,255,.65)', null);
     // ダメージを受けた敵だけHPバーを出す
     if (s.maxHp > 0 && s.hp < s.maxHp) {
@@ -532,6 +596,17 @@ function draw(now) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
     ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // キャッチ時の広がる輪（PR #10）
+  for (const r of rings) {
+    const t = 1 - r.life / r.max;
+    ctx.globalAlpha = Math.max(0, r.life / r.max);
+    ctx.strokeStyle = '#ffd94d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, 6 + t * 32, 0, Math.PI * 2);
+    ctx.stroke();
   }
   ctx.globalAlpha = 1;
   // フィーバー中は残り時間ゲージとラベルを表示（PR #3）
@@ -597,6 +672,7 @@ function draw(now) {
     ctx.fillText('一時停止中', W / 2, H / 2 + 10);
   }
   ctx.restore();
+  applyBloom();
 }
 
 // ---------- 撃破とボス ----------
@@ -719,6 +795,7 @@ function onCatch(s) {
     popup(s.x, s.y - 14, '+3秒', '#8fd0ff');
     sfx.gold();
   } else if (s.kind === 'gold' || s.kind === 'big') {
+    if (s.kind === 'gold') goldCaught++;
     combo++;
     const gain = (feverTime > 0 ? 10 : 5) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
     score += gain;
@@ -735,6 +812,9 @@ function onCatch(s) {
   }
   // 通常・金・ビッグ星のキャッチは「撃破」として数える（お邪魔系ととけいは数えない）
   if (s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big') countDefeat(s);
+  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb') {
+    rings.push({ x: s.x, y: s.y, life: 0.35, max: 0.35 });
+  }
   if (combo > maxCombo) maxCombo = combo;
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
   if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
@@ -747,7 +827,7 @@ function onCatch(s) {
 }
 
 function onMiss(s) {
-  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') return; // 黒い星・隕石・バクダンは落として正解
+  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') { hazardsAvoided++; return; } // お邪魔系は落として正解
   misses++;
   if (combo >= 2) popup(s.x, H - 14, 'コンボ終了', '#aab4e8');
   combo = 0;
@@ -846,6 +926,7 @@ function updateFx(dt) {
     p.life -= dt; p.y -= 34 * dt;
     return p.life > 0;
   });
+  rings = rings.filter(r => { r.life -= dt; return r.life > 0; });
 }
 
 function loop(t) {
@@ -874,6 +955,7 @@ function start() {
   reset();
   overlay.style.display = 'none';
   statsEl.style.display = 'none';
+  badgesEl.style.display = 'none';
   pauseBtn.textContent = '⏸ 一時停止';
   mode = 'countdown';
   countdownT = 3;
@@ -913,6 +995,12 @@ function finish() {
   document.getElementById('st-fever').textContent = feverCount + ' 回';
   document.getElementById('st-kills').textContent = defeats;
   document.getElementById('st-boss').textContent = bossDownCount;
+  const newly = checkBadges();
+  document.getElementById('st-badges').textContent = unlockedBadges.size + ' / ' + BADGES.length;
+  badgesEl.innerHTML = (newly.length
+    ? '🎉 新しい実績：' + newly.map(b => '🏅' + b.name).join('・') + '<br>'
+    : '') + badgeSummary();
+  badgesEl.style.display = badgesEl.innerHTML ? 'block' : 'none';
   stageEl.classList.remove('fever');
   statsEl.style.display = 'grid';
   startBtn.textContent = 'もう一度あそぶ';
