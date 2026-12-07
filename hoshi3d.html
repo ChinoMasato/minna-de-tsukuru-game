@@ -74,6 +74,24 @@
   #bossinfo { display: flex; gap: 18px; justify-content: center; font-size: 14px; color: #aab4e8; margin: 0 0 8px; }
   #bossinfo b { color: #fff; }
   #pad button.firing { background: #7a4ae2; }
+  #gaugeWrap {
+    width: min(92vw, 480px); margin: 0 auto 10px;
+    display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: bold; color: #c9a7ff;
+  }
+  #gaugeBar { flex: 1; height: 12px; border-radius: 999px; overflow: hidden; background: #232a52; border: 1px solid #4a3a8f; }
+  #gaugeFill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #7b2ff7, #c77dff, #ff9d3c);
+    transition: width .18s ease-out;
+  }
+  #gaugeWrap.full #gaugeFill { animation: gaugePulse .5s ease-in-out infinite alternate; }
+  @keyframes gaugePulse { from { filter: brightness(1); } to { filter: brightness(1.7); } }
+  #hint {
+    position: absolute; left: 0; right: 0; top: 12px; z-index: 3; text-align: center;
+    pointer-events: none; font-size: 17px; font-weight: bold; color: #e6ccff;
+    text-shadow: 0 0 14px rgba(150,80,255,.9); opacity: 0;
+  }
+  #hint.show { opacity: 1; animation: gaugePulse .4s ease-in-out infinite alternate; }
 </style>
 </head>
 <body>
@@ -92,13 +110,20 @@
     <div id="toBossWrap">ボスまで あと <b id="toBoss">10</b> 体</div>
   </div>
 
+  <div id="gaugeWrap">
+    <div>重力ゲージ</div>
+    <div id="gaugeBar"><div id="gaugeFill"></div></div>
+    <div id="gaugePct">0%</div>
+  </div>
+
   <div id="stage">
     <div id="gl"></div>
     <div id="flash"></div>
     <div id="bigtext"></div>
+    <div id="hint">🕳️ タップでブラックホール！</div>
     <div id="overlay">
       <h2 id="ov-title">星あつめ 3D</h2>
-      <p id="ov-text">プレイヤーを動かして、落ちてくる星をキャッチしよう。<br>金の星・ビッグ星は+5点、⏰は+3秒、ピンクの星は6秒ビッグ化＆無敵。暗い星・バクダン・隕石はマイナス点。<br>5連続キャッチでフィーバー！ スペース長押しで攻撃、星を10体撃破すると惑星ボスが出現！</p>
+      <p id="ov-text">プレイヤーを動かして、落ちてくる星をキャッチしよう。<br>金の星・ビッグ星は+5点、⏰は+3秒、ピンクの星は6秒ビッグ化＆無敵。暗い星・バクダン・隕石はマイナス点。<br>5連続キャッチでフィーバー！ スペース長押しで攻撃、星を10体撃破すると惑星ボスが出現！<br>星を集めると重力ゲージが溜まり、満タンでタップ（PCはKキー）するとブラックホールが発生し、周囲の星を吸い込みます。危険な星も粉砕できます。</p>
       <button id="startBtn">スタート</button>
     </div>
   </div>
@@ -164,6 +189,112 @@ let auraMesh = null;     // 連続キャッチ中のプレイヤーのオーラ
 let lastTickSec = 99;    // 残り5秒カウントダウン音の管理
 let lastTrailAt = 0;     // プレイヤーの虹トレイル間隔管理
 const RAINBOW = [0xff5d5d, 0xff9d3c, 0xffd94d, 0x7dff6a, 0x57c7ff, 0xc77dff];
+
+// ===== 新要素: 重力ゲージ＋ブラックホール（PR #9 の3D版へ追加移植） =====
+const gaugeWrapEl = document.getElementById('gaugeWrap');
+const gaugeFillEl = document.getElementById('gaugeFill');
+const gaugePctEl = document.getElementById('gaugePct');
+const hintEl = document.getElementById('hint');
+let gauge = 0;           // 重力ゲージ 0〜100
+let hole = null;         // 稼働中のブラックホール {x, y, until, group, disk, light}
+
+function setGauge(v) {
+  gauge = Math.max(0, Math.min(100, v));
+  gaugeFillEl.style.width = gauge + '%';
+  gaugePctEl.textContent = Math.floor(gauge) + '%';
+  const full = gauge >= 100 && !hole;
+  gaugeWrapEl.classList.toggle('full', full);
+  hintEl.classList.toggle('show', full && !!playing);
+}
+function gainGauge(n) {
+  if (hole) return; // 発生中は溜めない（無限ループ防止）
+  setGauge(gauge + n);
+}
+function makeGlowSprite(inner, outer) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.45, outer);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }));
+}
+function playDeploySound() {
+  initAudio();
+  if (!audioCtx) return;
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(220, t0);
+    o.frequency.exponentialRampToValueAtTime(38, t0 + 0.55);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.28, t0 + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0); o.stop(t0 + 0.62);
+  } catch (e) { /* 音が出なくても続行 */ }
+}
+function deployHole(x, y) {
+  if (!playing || hole || gauge < 100) return;
+  setGauge(0);
+  hintEl.classList.remove('show');
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 18), new THREE.MeshBasicMaterial({ color: 0x000000 })));
+  const disk = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.62, 48),
+    new THREE.MeshBasicMaterial({ color: 0xff9d3c, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+  );
+  disk.rotation.x = 1.15;
+  group.add(disk);
+  const glow = makeGlowSprite('rgba(230,180,255,0.95)', 'rgba(140,60,255,0.45)');
+  glow.scale.set(2.6, 2.6, 1);
+  group.add(glow);
+  const light = new THREE.PointLight(0xb26bff, 1.4, 10);
+  group.add(light);
+  group.position.set(x, y, 0);
+  scene.add(group);
+  hole = { x, y, until: performance.now() + 4000, group, disk, light };
+  showBigText('ブラックホール！🕳️');
+  playDeploySound();
+  glowLevel = 1;
+  camKick = Math.min(camKick + 4, 9);
+  shakeAmp = Math.min(shakeAmp + 0.08, 0.14);
+  if (navigator.vibrate) { try { navigator.vibrate([40, 40, 60]); } catch (e) {} }
+}
+function endHole() {
+  if (!hole) return;
+  confettiBurst(hole.x, hole.y, 30, 1.2);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.13, 0.19, 40),
+    new THREE.MeshBasicMaterial({ color: 0xc77dff, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ring.position.set(hole.x, hole.y, 0.35);
+  scene.add(ring);
+  rings.push({ mesh: ring, life: 0.35, maxLife: 0.35 });
+  scene.remove(hole.group);
+  hole = null;
+  setGauge(gauge);
+}
+// 吸収した星の処理: 危険な星は粉砕+1（ペナルティなし）、それ以外は通常キャッチと同じ処理
+function onAbsorbStar(s) {
+  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') {
+    score += 1; scoreEl.textContent = score;
+    hazardsAvoided++;
+    popup3('粉砕+1', hole.x, hole.y, 1);
+    burst(s.x, s.y, '粉砕!');
+    beep3(660, 0.12, 'square', 0.05);
+    return;
+  }
+  onCatchStar(s);
+}
 
 function initAudio() {
   try {
@@ -573,6 +704,8 @@ function reset() {
   stars = []; effects = []; popups = []; rings = [];
   streak = 0; lastCatchAt = 0; hitStopUntil = 0; camKick = 0; shakeAmp = 0;
   slowmoUntil = 0; glowLevel = 0; lastTickSec = 99;
+  if (hole) { scene.remove(hole.group); hole = null; }
+  setGauge(0);
   timeEl.classList.remove('danger');
   stageEl.style.boxShadow = 'none';
   if (auraMesh) auraMesh.material.opacity = 0;
@@ -674,6 +807,7 @@ function burst(x, y, text) {
 function onCatchJuice(s, nowMs) {
   streak = (nowMs - lastCatchAt < 1200) ? streak + 1 : 1;
   lastCatchAt = nowMs;
+  gainGauge(9);
   burst(s.x, s.y);
   popupTextOverride = null;
   playCatchSound();
@@ -975,6 +1109,24 @@ function update(dt, t) {
 
   stars = stars.filter(s => {
     s.y -= s.speed * dt;
+    // ブラックホールの重力: 渦巻き状に引き寄せ、中心で吸収
+    if (hole) {
+      const hx = hole.x - s.x, hy = hole.y - s.y;
+      const dist = Math.hypot(hx, hy) || 0.001;
+      if (dist < 0.45) {
+        onAbsorbStar(s);
+        scene.remove(s.mesh);
+        return false;
+      }
+      if (dist < 4.6) {
+        const pull = 5.4 * (1 - dist / 5.4) * dt;
+        const ux = hx / dist, uy = hy / dist;
+        s.x += ux * pull - uy * pull * 0.9;
+        s.y += uy * pull + ux * pull * 0.9;
+        s.mesh.rotation.z += dt * 9;
+      }
+    }
+    s.mesh.position.x = s.x;
     s.mesh.position.y = s.y;
     s.trail += dt;
     if (s.trail > 0.055) {
@@ -1051,6 +1203,18 @@ function updateFx(dt, t) {
     return true;
   });
   if (powerT > 0) playerGroup.scale.multiplyScalar(1.3);
+  // ブラックホールの回転・脈動・寿命
+  if (hole) {
+    hole.disk.rotation.z += dt * 7;
+    hole.group.rotation.z += dt * 0.7;
+    const remain = hole.until - performance.now();
+    const grow = Math.min((4000 - remain) / 280, 1);
+    const shrink = remain < 500 ? Math.max(remain / 500, 0.02) : 1;
+    const pulse = (0.55 + 0.45 * grow) * shrink * (1 + Math.sin(t / 95) * 0.05);
+    hole.group.scale.set(pulse, pulse, 1);
+    hole.light.intensity = 1.1 + Math.sin(t / 80) * 0.35;
+    if (remain <= 0) endHole();
+  }
   // オーラ: 5連続以上で出現し、虹色に回る
   if (auraMesh) {
     const target = (playing && (streak >= 5 || powerT > 0)) ? 0.9 : 0;
@@ -1163,6 +1327,7 @@ startBtn.addEventListener('click', start);
 
 document.addEventListener('keydown', e => {
   if ((e.key === ' ' || e.key === 'j' || e.key === 'J') && playing) { firing = true; e.preventDefault(); }
+  if ((e.key === 'k' || e.key === 'K') && playing) deployHole(player ? player.x : 0, 0.4);
   if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && (playing || paused)) togglePause3();
   if (e.key === 'ArrowLeft') moveDir = -1;
   if (e.key === 'ArrowRight') moveDir = 1;
@@ -1174,16 +1339,24 @@ document.addEventListener('keyup', e => {
 });
 
 // タップ／ドラッグで移動（2D版と同じくステージ内位置へ追従）
-function pointerMove(e) {
+function pointerMove(e, isDown) {
   if (!playing) return;
   const rect = stageEl.getBoundingClientRect();
   const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
   const ratio = (clientX - rect.left) / rect.width;
+  // 重力ゲージ満タンのタップはブラックホール発生が優先
+  if (isDown && gauge >= 100 && !hole) {
+    const ratioY = (clientY - rect.top) / rect.height;
+    const wy = Math.max(-3.2, Math.min(3.2, (0.5 - ratioY) * WORLD_H));
+    deployHole(ratio * WORLD_W - WORLD_W / 2, wy);
+    return;
+  }
   player.x = ratio * WORLD_W - WORLD_W / 2;
   player.x = Math.max(-WORLD_W / 2 + PLAYER_R, Math.min(WORLD_W / 2 - PLAYER_R, player.x));
 }
-stageEl.addEventListener('pointerdown', pointerMove);
-stageEl.addEventListener('pointermove', e => { if (e.buttons) pointerMove(e); });
+stageEl.addEventListener('pointerdown', e => pointerMove(e, true));
+stageEl.addEventListener('pointermove', e => { if (e.buttons) pointerMove(e, false); });
 
 // スマホ用ボタン
 function bindHold(id, dir) {
