@@ -10,50 +10,20 @@
     font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
     background: #101736; color: #fff;
     display: flex; flex-direction: column; align-items: center;
-    min-height: 100vh; padding: 16px 12px; touch-action: none;
+    min-height: 100vh; padding: 16px; touch-action: none;
   }
-  h1 {
-    font-size: clamp(20px, 5vw, 26px); margin: 8px 0 4px;
-    letter-spacing: .05em; text-align: center; overflow-wrap: anywhere;
-  }
-  p.sub {
-    color: #aab4e8; font-size: 13px; margin-bottom: 12px;
-    text-align: center; line-height: 1.6; max-width: 480px;
-    overflow-wrap: break-word;
-  }
-  .col { width: min(92vw, 480px, 45vh); }
-  p.legend {
-    font-size: 12px; color: #aab4e8; margin: -4px 0 10px;
-    text-align: center; line-height: 1.6; max-width: 480px;
-  }
-  p.legend .bonus { color: #ffb020; font-weight: bold; }
-  p.legend .bad { color: #ff7a7a; font-weight: bold; }
-  p.legend .fever { color: #ff6b9d; font-weight: bold; }
-  #stage { transition: border-color .2s, box-shadow .2s; }
-  #stage.fever {
-    border-color: #ffd94d;
-    box-shadow: 0 0 22px rgba(255, 217, 77, .5);
-  }
+  h1 { font-size: 22px; margin: 8px 0 4px; letter-spacing: .05em; }
+  p.sub { color: #aab4e8; font-size: 13px; margin-bottom: 12px; text-align: center; }
   #hud {
-    display: flex; flex-wrap: wrap; gap: 6px 18px;
-    justify-content: space-between; align-items: baseline;
-    font-size: 17px; font-weight: bold; margin-bottom: 8px;
+    display: flex; gap: 20px; font-size: 18px; font-weight: bold;
+    margin-bottom: 10px;
   }
-  #hud > div { white-space: nowrap; }
   #hud span { color: #ffd94d; }
-  #hud #combo { color: #7ee8fa; min-width: 5.5em; text-align: center; }
-  #hud #combo.hot { color: #ff9d5c; }
-  #timebar {
-    height: 8px; background: #2a3770; border-radius: 999px;
-    overflow: hidden; margin-bottom: 10px;
-  }
-  #timefill {
-    height: 100%; width: 100%; border-radius: 999px;
-    background: linear-gradient(90deg, #ffd94d, #ff9d5c);
-  }
-  #timefill.low { background: #ff5c7a; }
+  #combo.fever { color: #ff7ad9; }
+  #life { color: #ff5a7a; letter-spacing: .1em; }
   #stage {
-    position: relative; width: 100%; aspect-ratio: 3 / 4;
+    position: relative; width: min(92vw, 480px); aspect-ratio: 3 / 4;
+    max-height: 62vh;
     background: linear-gradient(#1b2650, #0c1230);
     border: 2px solid #3a4a8f; border-radius: 12px; overflow: hidden;
   }
@@ -61,284 +31,179 @@
   #overlay {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 14px;
-    background: rgba(8, 12, 32, .78); text-align: center; padding: 20px;
-    overflow-y: auto;
+    background: rgba(8, 12, 32, .72); text-align: center; padding: 20px;
   }
-  #overlay h2 { font-size: clamp(22px, 6vw, 28px); overflow-wrap: anywhere; }
-  #overlay p {
-    color: #cdd6ff; font-size: 14px; line-height: 1.7;
-    max-width: 100%; overflow-wrap: break-word;
-  }
-  #overlay p b { color: #ffd94d; }
-  .stats {
-    display: none; grid-template-columns: 1fr 1fr; gap: 8px;
-    width: min(100%, 300px);
-  }
-  .stats div {
-    background: rgba(255,255,255,.08); border-radius: 10px;
-    padding: 8px 6px; font-size: 12px; color: #aab4e8; min-width: 0;
-  }
-  .stats div b {
-    display: block; font-size: 19px; color: #fff; margin-top: 2px;
-    overflow-wrap: anywhere;
-  }
+  #overlay h2 { font-size: 26px; }
+  #overlay p { color: #cdd6ff; font-size: 14px; line-height: 1.7; }
   button {
     background: #ffd94d; color: #221c00; border: none; cursor: pointer;
     font-size: 17px; font-weight: bold; padding: 12px 32px; border-radius: 999px;
   }
   button:active { transform: scale(.96); }
-  #controls {
-    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
-    justify-content: center;
+  #pad {
+    display: none; margin-top: 14px; gap: 10px;
   }
-  #controls button {
-    background: #2a3770; color: #fff; font-size: 14px;
-    padding: 9px 18px;
-  }
-  #pad { display: none; margin-top: 12px; gap: 10px; }
   #pad button {
     width: 64px; height: 56px; font-size: 22px; padding: 0;
     background: #2a3770; color: #fff; border-radius: 12px;
   }
   @media (pointer: coarse) { #pad { display: flex; } }
-  footer {
-    margin-top: 14px; color: #6f7bb3; font-size: 12px;
-    text-align: center; line-height: 1.6; max-width: 480px;
-    overflow-wrap: break-word;
-  }
+  footer { margin-top: 14px; color: #6f7bb3; font-size: 12px; }
 </style>
 </head>
 <body>
   <h1>⭐ みんなで作るゲーム</h1>
-  <p class="sub">テスト用ゲーム「星あつめ」― 30秒で星を何個あつめられる？<br>
-  金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
-  落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span></p>
+  <p class="sub">テスト用ゲーム「星あつめ」― ライフが尽きるまでに何点とれる？</p>
 
-  <div id="hud" class="col">
+  <div id="hud">
     <div>スコア <span id="score">0</span></div>
-    <div id="combo"></div>
-    <div>のこり <span id="time">30</span> 秒</div>
-    <div>ベスト <span id="best">0</span></div>
+    <div>コンボ <span id="combo">0</span></div>
+    <div>ライフ <span id="life">❤❤❤</span></div>
+    <div><span id="state"></span></div>
   </div>
-  <div class="col"><div id="timebar"><div id="timefill"></div></div></div>
 
-  <div class="col">
-    <div id="stage">
-      <canvas id="game" width="360" height="480"></canvas>
-      <div id="overlay">
-        <h2 id="ov-title">星あつめ</h2>
-        <p id="ov-text">プレイヤー（●）を動かして、落ちてくる星（★）をキャッチしよう。<br>キーボードの ← → キー、または画面タップ／ボタンで移動。<br>オレンジ色の大きな星はボーナス（+5点）、赤ふちの暗い星はお邪魔星（-3点）なので避けよう。</p>
-        <div class="stats" id="stats">
-          <div>スコア<b id="st-score">0</b></div>
-          <div>評価<b id="st-rank">-</b></div>
-          <div>最大コンボ<b id="st-combo">0</b></div>
-          <div>ミス<b id="st-miss">0</b></div>
-          <div>キャッチ<b id="st-catch">0</b></div>
-          <div>ベスト<b id="st-best">0</b></div>
-          <div>フィーバー<b id="st-fever">0 回</b></div>
-        </div>
-        <button id="startBtn">スタート</button>
-      </div>
+  <div id="stage">
+    <canvas id="game" width="360" height="480"></canvas>
+    <div id="overlay">
+      <h2 id="ov-title">星あつめ</h2>
+      <p id="ov-text">落ちてくる星をキャッチしよう。← → キー／ A D キー／タップで移動、Shiftでダッシュ。<br>
+      💣バクダンに当たるとライフ−1（最初は3つ）。ハートでライフ+1。<br>
+      星を取り逃がしてもライフは減らないけど、逃した星1個につき上からバクダンが2個落ちてくる（赤いリングが目印）。<br>
+      ピンクの星は6秒間ビッグ化＆無敵。無敵中はバクダンに当たっても平気で、粉砕して+1点になる。<br>
+      10コンボで <b style="color:#ff7ad9">FEVER</b>（得点2倍）！<br>
+      時間が経つほど星は速く・多くなるよ。何点まで生き残れる？</p>
+      <button id="startBtn">スタート</button>
     </div>
   </div>
 
-  <div id="controls">
-    <button id="pauseBtn" type="button">⏸ 一時停止</button>
-    <button id="soundBtn" type="button">🔊 音あり</button>
-  </div>
-
   <div id="pad">
-    <button id="leftBtn" type="button">◀</button>
-    <button id="rightBtn" type="button">▶</button>
+    <button id="leftBtn">◀</button>
+    <button id="rightBtn">▶</button>
   </div>
 
   <footer>次世代ゲーム制作手法 テスト用リポジトリ ／ みんなで改良していきましょう</footer>
 
 <script>
-'use strict';
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const GAME_TIME = 30;
 
 const scoreEl = document.getElementById('score');
-const timeEl = document.getElementById('time');
 const comboEl = document.getElementById('combo');
-const bestEl = document.getElementById('best');
-const timefillEl = document.getElementById('timefill');
+const lifeEl = document.getElementById('life');
+const stateEl = document.getElementById('state');
 const overlay = document.getElementById('overlay');
 const ovTitle = document.getElementById('ov-title');
 const ovText = document.getElementById('ov-text');
 const startBtn = document.getElementById('startBtn');
-const statsEl = document.getElementById('stats');
-const stageEl = document.getElementById('stage');
-const pauseBtn = document.getElementById('pauseBtn');
-const soundBtn = document.getElementById('soundBtn');
 
-// ---------- 効果音（ファイル不要: WebAudioでその場で作る） ----------
+const START_LIVES = 3, MAX_LIVES = 5;
+
+let player, items, particles, floaters;
+let score, combo, maxCombo, starCatches, misses, bombHits, lives;
+let penaltyDropped, penaltyHits, pendingBombs, bombSmashes;
+let elapsed, playing, lastSpawn, lastTime, rafId;
+let shake, flash, wideUntil, stunUntil;
+let dash = false;
+const keysDown = new Set();
 let audioCtx = null;
-let soundOn = true;
-function ensureAudio() {
-  if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) audioCtx = new AC();
-  }
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-}
-function beep(freq, dur, type, vol, delay) {
-  if (!soundOn || !audioCtx) return;
-  const t0 = audioCtx.currentTime + (delay || 0);
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type || 'sine';
-  osc.frequency.setValueAtTime(freq, t0);
-  gain.gain.setValueAtTime(vol || 0.12, t0);
-  gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-  osc.connect(gain); gain.connect(audioCtx.destination);
-  osc.start(t0); osc.stop(t0 + dur);
-}
-const sfx = {
-  catchStar(combo) { beep(520 + Math.min(combo, 12) * 35, 0.12, 'sine', 0.12); },
-  gold() { beep(880, 0.1, 'sine', 0.12); beep(1320, 0.16, 'sine', 0.12, 0.08); },
-  dark() { beep(160, 0.25, 'sawtooth', 0.08); },
-  miss() { beep(220, 0.1, 'triangle', 0.05); },
-  count() { beep(440, 0.09, 'sine', 0.1); },
-  go() { beep(880, 0.2, 'sine', 0.12); },
-  finish() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.18, 'sine', 0.11, i * 0.11)); }
-};
 
-// ---------- 背景の星空（瞬き用に最初に作っておく） ----------
-const bgStars = [];
-for (let i = 0; i < 70; i++) {
-  bgStars.push({
-    x: Math.random() * W, y: Math.random() * H,
-    r: Math.random() * 1.4 + 0.4,
-    phase: Math.random() * Math.PI * 2,
-    speed: 0.8 + Math.random() * 2
-  });
+function moveDir() {
+  const left = keysDown.has('left'), right = keysDown.has('right');
+  return (right ? 1 : 0) - (left ? 1 : 0);
 }
 
-// ---------- ゲームの状態 ----------
-// mode: 'idle'（開始前） 'countdown' 'playing' 'paused' 'finished'
-let mode = 'idle';
-let player, stars, particles, popups;
-let score, combo, maxCombo, caught, misses, feverCount;
-let feverTime = 0;
-const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
-const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
-let timeLeft, countdownT, lastCountShown;
-let lastSpawn, lastTime, rafId, shakeT, flashT, elapsed;
-let moveDir = 0;
-let pausedFrom = 'playing';
-let best = 0;
-try { best = Number(localStorage.getItem('hoshi-atsume-best')) || 0; } catch (e) { best = 0; }
+function beep(freq, dur, type, vol) {
+  try {
+    if (typeof AudioContext === 'undefined') return;
+    if (!audioCtx) audioCtx = new AudioContext();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.value = vol || 0.04;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* 音が出なくてもゲームは続ける */ }
+}
+
+function renderLives() {
+  lifeEl.textContent = '❤'.repeat(Math.max(lives, 0)) + '♡'.repeat(Math.max(START_LIVES - lives, 0));
+}
 
 function reset() {
-  player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
-  stars = []; particles = []; popups = [];
-  score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
-  feverTime = 0;
-  stageEl.classList.remove('fever');
-  timeLeft = GAME_TIME; elapsed = 0;
-  lastSpawn = 0; shakeT = 0; flashT = 0;
-  updateHud();
+  player = { x: W / 2, y: H - 42, r: 16, speed: 330 };
+  items = [];
+  particles = [];
+  floaters = [];
+  score = 0; combo = 0; maxCombo = 0;
+  starCatches = 0; misses = 0; bombHits = 0;
+  penaltyDropped = 0; penaltyHits = 0; pendingBombs = []; bombSmashes = 0;
+  lives = START_LIVES;
+  elapsed = 0;
+  lastSpawn = 0;
+  shake = 0; flash = 0; wideUntil = 0; stunUntil = 0;
+  keysDown.clear(); dash = false;
+  scoreEl.textContent = '0';
+  comboEl.textContent = '0';
+  comboEl.className = '';
+  renderLives();
+  stateEl.textContent = '';
 }
 
-function updateHud() {
-  scoreEl.textContent = score;
-  timeEl.textContent = Math.max(0, Math.ceil(timeLeft));
-  comboEl.textContent = feverTime > 0 ? 'FEVER!' : (combo >= 2 ? combo + ' コンボ!' : '');
-  comboEl.classList.toggle('hot', combo >= 8);
-  bestEl.textContent = best;
-  const ratio = Math.max(0, timeLeft / GAME_TIME);
-  timefillEl.style.width = (ratio * 100) + '%';
-  timefillEl.classList.toggle('low', timeLeft <= 5.5 && mode === 'playing');
-}
+function isFever() { return combo >= 10; }
+function isWide() { return elapsed < wideUntil; }
+function isStunned() { return elapsed < stunUntil; }
 
-// ---------- 星・演出 ----------
-function spawnStar() {
+function spawnItem(t) {
   const roll = Math.random();
-  let kind = 'normal';
-  if (roll < 0.05) kind = 'clock';
-  else if (roll < 0.09) kind = 'big';
-  else if (elapsed > 5 && roll < 0.18) kind = 'meteor';
-  else if (elapsed > 5 && roll < 0.25) kind = 'dark';
-  else if (elapsed > 5 && roll < 0.29) kind = 'bomb';
-  else if (roll < 0.36) kind = 'gold';
-  stars.push({
-    kind: kind,
-    x: 22 + Math.random() * (W - 44),
-    y: -22,
-    r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : 10,
-    speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0),
-    rot: Math.random() * Math.PI * 2
+  let type = 'star';
+  if (roll < 0.08) type = 'rare';
+  else if (roll < 0.13) type = 'heart';
+  else if (roll < 0.18) type = 'wide';
+  else if (roll < 0.33) type = 'bomb';
+  const conf = {
+    star:  { r: 13, mul: 1.0,  value: 1, color: '#ffd94d' },
+    rare:  { r: 10, mul: 1.35, value: 3, color: '#57e6ff' },
+    heart: { r: 13, mul: 0.95, value: 1, color: '#ff5a7a' },
+    wide:  { r: 14, mul: 0.95, value: 1, color: '#ff7ad9' },
+    bomb:  { r: 14, mul: 1.1,  value: 0, color: '#2b2f3a' }
+  }[type];
+  const speedBonus = Math.min(elapsed * 3, 120);
+  items.push({
+    type: type,
+    x: 20 + Math.random() * (W - 40),
+    y: -20,
+    r: conf.r,
+    speed: (120 + Math.random() * 110 + speedBonus) * conf.mul,
+    rot: Math.random() * Math.PI * 2,
+    drift: (Math.random() * 2 - 1) * 45,
+    phase: Math.random() * Math.PI * 2,
+    born: t,
+    value: conf.value,
+    color: conf.color
   });
 }
 
 function burst(x, y, color, n) {
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const sp = 40 + Math.random() * 130;
-    particles.push({
-      x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
-      life: 0.45 + Math.random() * 0.25, maxLife: 0.7, color: color
-    });
+    const a = (Math.PI * 2 * i) / n;
+    const sp = 60 + (i % 3) * 35;
+    particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: 0.45, color: color, r: 2.5 });
   }
 }
-function popup(x, y, text, color) {
-  popups.push({ x: x, y: y, text: text, color: color, life: 0.8 });
+
+function addFloater(x, y, text, color) {
+  floaters.push({ x: x, y: y, text: text, color: color, life: 0.9 });
 }
 
-function drawMeteor(x, y, r, rot) {
+function drawStarShape(x, y, r, rot, color) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
-  ctx.fillStyle = '#4a4a58';
-  ctx.beginPath();
-  for (let i = 0; i < 12; i++) {
-    const rad = i % 2 === 0 ? r : r * 0.72;
-    const a = (Math.PI / 6) * i;
-    ctx[i === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * rad, Math.sin(a) * rad);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#2c2c38';
-  ctx.beginPath();
-  ctx.arc(-r * 0.3, -r * 0.2, r * 0.22, 0, Math.PI * 2);
-  ctx.arc(r * 0.35, r * 0.3, r * 0.16, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawBomb(x, y, r, rot) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.sin(rot) * 0.4);
-  ctx.fillStyle = '#2b2b33';
-  ctx.beginPath(); ctx.arc(0, 2, r, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.35)';
-  ctx.beginPath(); ctx.arc(-r * 0.35, -r * 0.25, r * 0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#8a6d3b'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(0, -r + 2); ctx.quadraticCurveTo(3, -r - 5, 7, -r - 6); ctx.stroke();
-  ctx.fillStyle = '#ffb703';
-  ctx.beginPath(); ctx.arc(8, -r - 6, 2.6, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-function drawClock(x, y, r) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.font = (r * 2) + 'px sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('⏰', 0, 1);
-  ctx.restore();
-}
-
-function drawStarShape(x, y, r, rot, fill, stroke) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  ctx.fillStyle = fill;
+  ctx.fillStyle = color;
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const rad = i % 2 === 0 ? r : r * 0.45;
@@ -347,349 +212,330 @@ function drawStarShape(x, y, r, rot, fill, stroke) {
   }
   ctx.closePath();
   ctx.fill();
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.restore();
 }
 
-function draw(now) {
+function drawHeartShape(x, y, r, color) {
   ctx.save();
-  ctx.clearRect(0, 0, W, H);
-  if (shakeT > 0) {
-    ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
-  }
-  // 瞬く星空
-  for (const b of bgStars) {
-    const tw = 0.35 + 0.65 * Math.abs(Math.sin(now / 1000 * b.speed + b.phase));
-    ctx.fillStyle = 'rgba(255,255,255,' + (0.45 * tw).toFixed(3) + ')';
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.85);
+  ctx.bezierCurveTo(-r * 1.3, -r * 0.1, -r * 0.7, -r * 1.1, 0, -r * 0.35);
+  ctx.bezierCurveTo(r * 0.7, -r * 1.1, r * 1.3, -r * 0.1, 0, r * 0.85);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawItem(s) {
+  if (s.type === 'star' || s.type === 'rare') {
+    drawStarShape(s.x, s.y, s.r, s.rot, s.color);
+  } else if (s.type === 'wide') {
+    drawStarShape(s.x, s.y, s.r, s.rot, s.color);
+    ctx.strokeStyle = 'rgba(255,122,217,.7)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(s.x, s.y, s.r + 5 + Math.sin(elapsed * 6) * 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (s.type === 'heart') {
+    drawHeartShape(s.x, s.y, s.r, s.color);
+  } else if (s.type === 'bomb') {
+    ctx.fillStyle = '#2b2f3a';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#8b93a7'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
+    if (s.penalty) {
+      // 落下バクダン（ペナルティ）の目印: 赤いリング
+      ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r + 5, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = '#8b93a7';
+    ctx.fillRect(s.x - 3, s.y - s.r - 5, 6, 6);
+    drawStarShape(s.x + 6, s.y - s.r - 8, 5, elapsed * 9, '#ffb84d');
+    ctx.fillStyle = '#ff5a5a';
+    ctx.beginPath(); ctx.arc(s.x - 4, s.y - 3, 2.5, 0, Math.PI * 2); ctx.fill();
   }
-  for (const s of stars) {
-    if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
-    else if (s.kind === 'big') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ff9d00');
-    else if (s.kind === 'meteor') drawMeteor(s.x, s.y, s.r, s.rot);
-    else if (s.kind === 'bomb') drawBomb(s.x, s.y, s.r, s.rot);
-    else if (s.kind === 'clock') drawClock(s.x, s.y, s.r);
-    else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a');
-    else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null);
+}
+
+function draw() {
+  ctx.save();
+  if (shake > 0) ctx.translate(Math.sin(elapsed * 90) * shake * 14, Math.cos(elapsed * 77) * shake * 10);
+  ctx.clearRect(-20, -20, W + 40, H + 40);
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  for (let i = 0; i < 24; i++) {
+    const x = (i * 67) % W, y = (i * 113) % H;
+    ctx.fillRect(x, y, 2, 2);
   }
-  if (flashT > 0) {
-    ctx.fillStyle = 'rgba(255, 60, 60, 0.25)';
-    ctx.fillRect(-10, -10, W + 20, H + 20);
+  if (isFever()) {
+    ctx.fillStyle = 'rgba(255,60,180,.08)';
+    ctx.fillRect(0, 0, W, H);
   }
-  // キャッチ時のキラキラ
+  for (const s of items) drawItem(s);
   for (const p of particles) {
-    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.globalAlpha = Math.max(p.life / 0.45, 0);
     ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  // フィーバー中は残り時間ゲージとラベルを表示（PR #3）
-  if (feverTime > 0) {
-    ctx.fillStyle = '#ffd94d';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('★ FEVER TIME! スコア2倍 ★', W / 2, 38);
-    const barW = 140, bx = (W - barW) / 2;
-    ctx.fillStyle = 'rgba(255,255,255,.2)';
-    ctx.fillRect(bx, 14, barW, 8);
-    const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
-    grad.addColorStop(0, '#ff6b9d'); grad.addColorStop(1, '#ffd94d');
-    ctx.fillStyle = grad;
-    ctx.fillRect(bx, 14, barW * Math.max(0, feverTime / FEVER_DURATION), 8);
-    // プレイヤーのオーラ
-    ctx.fillStyle = 'rgba(255,217,77,.28)';
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, player.r + 9, 0, Math.PI * 2);
-    ctx.fill();
+  const pr = isWide() ? 26 : player.r;
+  const dir = moveDir();
+  if (isFever() || isWide()) {
+    ctx.fillStyle = isFever() ? 'rgba(255,122,217,.25)' : 'rgba(87,199,255,.22)';
+    ctx.beginPath(); ctx.arc(player.x, player.y, pr + 9, 0, Math.PI * 2); ctx.fill();
   }
-  // プレイヤー（移動で傾き、キャッチで少しつぶれる）
-  ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.rotate(player.tilt);
-  const sq = player.squash > 0 ? 0.82 : 1;
-  ctx.scale(2 - sq > 1.18 ? 1.18 : 2 - sq, sq);
-  ctx.fillStyle = '#57c7ff';
+  ctx.fillStyle = isStunned() ? '#9aa3c0' : (isWide() ? '#ff9fe2' : '#57c7ff');
   ctx.beginPath();
-  ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+  ctx.arc(player.x, player.y, pr, 0, Math.PI * 2);
   ctx.fill();
+  if (isWide()) {
+    // 無敵の点滅リング
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(elapsed * 10);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, pr + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = '#0c2a44';
   ctx.beginPath();
-  ctx.arc(-5, -3, 2.4, 0, Math.PI * 2);
-  ctx.arc(5, -3, 2.4, 0, Math.PI * 2);
+  ctx.arc(player.x - 5 + dir * 2, player.y - 3, 2.4, 0, Math.PI * 2);
+  ctx.arc(player.x + 5 + dir * 2, player.y - 3, 2.4, 0, Math.PI * 2);
   ctx.fill();
-  ctx.restore();
-  // スコアのポップ表示
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 16px sans-serif';
-  for (const p of popups) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.4));
-    ctx.fillStyle = p.color;
-    ctx.fillText(p.text, p.x, p.y);
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.max(f.life / 0.9, 0);
+    ctx.fillStyle = f.color;
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(f.text, f.x, f.y);
   }
   ctx.globalAlpha = 1;
-  // カウントダウン
-  if (mode === 'countdown') {
-    const n = Math.ceil(countdownT);
-    ctx.fillStyle = 'rgba(8,12,32,.35)';
-    ctx.fillRect(-10, -10, W + 20, H + 20);
-    ctx.fillStyle = '#ffd94d';
-    ctx.font = 'bold 84px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(n > 0 ? String(n) : 'GO!', W / 2, H / 2 + 28);
-  }
-  if (mode === 'paused') {
-    ctx.fillStyle = 'rgba(8,12,32,.55)';
-    ctx.fillRect(-10, -10, W + 20, H + 20);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('一時停止中', W / 2, H / 2 + 10);
-  }
   ctx.restore();
-}
-
-// ---------- 進行 ----------
-function onCatch(s) {
-  caught++;
-  player.squash = 0.12;
-  if (s.kind === 'meteor') {
-    combo = 0;
-    score = Math.max(0, score - 2);
-    shakeT = 0.25;
-    flashT = 0.25;
-    burst(s.x, s.y, '#ff7b7b', 10);
-    popup(s.x, s.y - 14, '-2', '#ff8fa5');
-    sfx.dark();
-  } else if (s.kind === 'dark' || s.kind === 'bomb') {
-    combo = 0;
-    score = Math.max(0, score - 3);
-    shakeT = 0.25;
-    burst(s.x, s.y, s.kind === 'bomb' ? '#ff9f43' : '#ff5c7a', 10);
-    popup(s.x, s.y - 14, '-3', '#ff8fa5');
-    sfx.dark();
-  } else if (s.kind === 'clock') {
-    timeLeft = Math.min(GAME_TIME, timeLeft + 3);
-    burst(s.x, s.y, '#8fd0ff', 10);
-    popup(s.x, s.y - 14, '+3秒', '#8fd0ff');
-    sfx.gold();
-  } else if (s.kind === 'gold' || s.kind === 'big') {
-    combo++;
-    const gain = (feverTime > 0 ? 10 : 5) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
-    score += gain;
-    burst(s.x, s.y, '#ffe97a', 16);
-    popup(s.x, s.y - 14, '+' + gain, '#ffe97a');
-    sfx.gold();
-  } else {
-    combo++;
-    const gain = (feverTime > 0 ? 2 : 1) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
-    score += gain;
-    burst(s.x, s.y, feverTime > 0 ? '#ff85b3' : '#ffd94d', feverTime > 0 ? 12 : 8);
-    popup(s.x, s.y - 14, '+' + gain, feverTime > 0 ? '#ff85b3' : '#ffd94d');
-    sfx.catchStar(combo);
-  }
-  if (combo > maxCombo) maxCombo = combo;
-  // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
-  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
-    feverTime = FEVER_DURATION;
-    feverCount++;
-    stageEl.classList.add('fever');
-    popup(player.x, player.y - 34, 'FEVER!', '#ff6b9d');
-    sfx.go();
+  if (flash > 0) {
+    ctx.fillStyle = 'rgba(255,40,40,' + (flash * 0.35) + ')';
+    ctx.fillRect(0, 0, W, H);
   }
 }
 
-function onMiss(s) {
-  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') return; // 黒い星・隕石・バクダンは落として正解
-  misses++;
-  if (combo >= 2) popup(s.x, H - 14, 'コンボ終了', '#aab4e8');
+function loseLife(x, y, reason) {
+  lives--;
+  renderLives();
   combo = 0;
-  sfx.miss();
+  comboEl.textContent = '0';
+  comboEl.className = '';
+  flash = 1; shake = Math.max(shake, 0.3);
+  addFloater(x, y, reason, '#ff5a7a');
+  beep(140, 0.22, 'sawtooth', 0.055);
+  if (lives <= 0) finish();
 }
 
-function step(dt, now) {
-  elapsed += dt;
-  timeLeft -= dt;
-  if (timeLeft <= 0) { timeLeft = 0; updateHud(); finish(); return; }
+// 星を取り逃がしたときのペナルティ: 野良バクダンとは別に、
+// プレイヤーの頭上付近からバクダンを1個落とす（filter 中なのでキューに入れて後で追加）
+function spawnPenaltyBomb() {
+  const offset = ((penaltyDropped * 37) % 61) - 30;
+  penaltyDropped++;
+  pendingBombs.push({
+    type: 'bomb', penalty: true,
+    x: Math.max(16, Math.min(W - 16, player.x + offset)),
+    y: -20,
+    r: 14,
+    speed: 250 + Math.min(elapsed * 2, 80),
+    rot: 0, drift: 0, phase: 0, born: 0,
+    value: 0, color: '#2b2f3a'
+  });
+}
 
-  if (feverTime > 0) {
-    feverTime = Math.max(0, feverTime - dt);
-    if (feverTime === 0) { stageEl.classList.remove('fever'); combo = 0; } // 終了時にコンボをリセット（PR #3）
-  }
-  const spawnInterval = feverTime > 0 ? 190 : Math.max(300, 520 - elapsed * 7);
-  if (now - lastSpawn > spawnInterval) { spawnStar(); lastSpawn = now; }
-
-  const prevX = player.x;
-  player.x += moveDir * player.speed * dt;
-  player.x = Math.max(player.r, Math.min(W - player.r, player.x));
-  const vel = dt > 0 ? (player.x - prevX) / dt : 0;
-  const targetTilt = Math.max(-0.28, Math.min(0.28, vel / 1400));
-  player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 14);
-  if (player.squash > 0) player.squash -= dt;
-
-  stars = stars.filter(s => {
-    s.y += s.speed * dt;
-    s.rot += dt * 2;
-    const dx = s.x - player.x, dy = s.y - player.y;
-    if (dx * dx + dy * dy < (s.r + player.r) * (s.r + player.r)) {
-      onCatch(s);
-      return false;
+function catchItem(s) {
+  if (s.type === 'bomb') {
+    if (isWide()) {
+      // ビッグ化中は無敵: ダメージなしでバクダンを粉砕して +1点
+      bombSmashes++;
+      score += 1;
+      burst(s.x, s.y, '#ffb84d', 12);
+      addFloater(s.x, s.y - 18, '粉砕+1', '#ffb84d');
+      beep(660, 0.12, 'square', 0.05);
+      scoreEl.textContent = score;
+      return;
     }
-    if (s.y > H + 30) { onMiss(s); return false; }
-    return true;
-  });
-  updateFx(dt);
-  updateHud();
-}
-
-function updateFx(dt) {
-  if (shakeT > 0) shakeT -= dt;
-  if (flashT > 0) flashT -= dt;
-  particles = particles.filter(p => {
-    p.life -= dt;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
-    return p.life > 0;
-  });
-  popups = popups.filter(p => {
-    p.life -= dt; p.y -= 34 * dt;
-    return p.life > 0;
-  });
+    bombHits++;
+    if (s.penalty) penaltyHits++;
+    score = Math.max(0, score - 3);
+    burst(s.x, s.y, '#ff5a5a', 12);
+    addFloater(s.x, s.y - 18, '-3点', '#ff5a5a');
+    stunUntil = elapsed + 0.8;
+    scoreEl.textContent = score;
+    loseLife(s.x, s.y - 36, 'ライフ−1');
+    return;
+  }
+  combo++;
+  maxCombo = Math.max(maxCombo, combo);
+  if (s.type === 'star' || s.type === 'rare') starCatches++;
+  let pts = s.value * (isFever() ? 2 : 1);
+  score += pts;
+  burst(s.x, s.y, s.color, 8);
+  addFloater(s.x, s.y - 18, '+' + pts, s.color);
+  beep(440 + Math.min(combo, 20) * 25, 0.09, 'sine', 0.045);
+  if (s.type === 'heart') {
+    if (lives < MAX_LIVES) {
+      lives++;
+      renderLives();
+      addFloater(s.x, s.y - 36, 'ライフ+1', '#ff5a7a');
+    } else {
+      score += 2;
+      addFloater(s.x, s.y - 36, '満タン! +2点', '#ff5a7a');
+    }
+  }
+  if (s.type === 'wide') {
+    wideUntil = elapsed + 6;
+    addFloater(s.x, s.y - 36, 'ビッグ化！', '#ff7ad9');
+  }
+  if (isFever() && combo === 10) beep(880, 0.2, 'square', 0.05);
+  scoreEl.textContent = score;
+  comboEl.textContent = combo;
+  comboEl.className = isFever() ? 'fever' : '';
 }
 
 function loop(t) {
-  if (mode !== 'playing' && mode !== 'countdown' && mode !== 'paused') return;
+  if (!playing) return;
   const dt = Math.min((t - lastTime) / 1000, 0.05);
   lastTime = t;
+  elapsed += dt;
 
-  if (mode === 'countdown') {
-    countdownT -= dt;
-    const shown = Math.ceil(countdownT);
-    if (shown !== lastCountShown && shown > 0) { lastCountShown = shown; sfx.count(); }
-    if (countdownT <= 0) { mode = 'playing'; sfx.go(); }
-  } else if (mode === 'playing') {
-    step(dt, t);
-    if (mode !== 'playing') { draw(t); return; }
-  } else if (mode === 'paused') {
-    // 止まったまま描画だけ続ける
+  shake = Math.max(0, shake - dt);
+  flash = Math.max(0, flash - dt * 2.5);
+
+  const interval = Math.max(260, 520 - elapsed * 6);
+  if (t - lastSpawn > interval) { spawnItem(t); lastSpawn = t; }
+
+  const speed = player.speed * (dash ? 1.7 : 1) * (isStunned() ? 0.45 : 1);
+  player.x += moveDir() * speed * dt;
+  const pr = isWide() ? 26 : player.r;
+  player.x = Math.max(pr, Math.min(W - pr, player.x));
+
+  stateEl.textContent = isWide() ? 'ビッグ＆無敵中' : (isFever() ? 'FEVER!' : (isStunned() ? '鈍足…' : ''));
+
+  items = items.filter(s => {
+    s.y += s.speed * dt;
+    s.x += Math.sin(elapsed * 3 + s.phase) * s.drift * dt;
+    s.x = Math.max(10, Math.min(W - 10, s.x));
+    s.rot += dt * 2;
+    const dx = s.x - player.x, dy = s.y - player.y;
+    const rr = s.r + pr;
+    if (dx * dx + dy * dy < rr * rr) {
+      catchItem(s);
+      return false;
+    }
+    if (s.y >= H + 30) {
+      if (s.type === 'star' || s.type === 'rare') {
+        // 取り逃がし自体ではライフは減らない。その代わりコンボが途切れて、
+        // ペナルティのバクダンが1個落ちてくる
+        misses++;
+        if (combo !== 0) {
+          combo = 0;
+          comboEl.textContent = '0';
+          comboEl.className = '';
+        }
+        // 逃した星1個につき、落下バクダンは2個
+        spawnPenaltyBomb();
+        spawnPenaltyBomb();
+        addFloater(player.x, player.y - 46, 'バクダン落下！', '#ff5a5a');
+        beep(220, 0.12, 'square', 0.04);
+      }
+      return false;
+    }
+    return true;
+  });
+  if (pendingBombs.length) {
+    items.push(...pendingBombs);
+    pendingBombs = [];
   }
-  draw(t);
+  if (!playing) return; // ライフが尽きたらここで止める
+
+  particles = particles.filter(p => {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt; p.life -= dt;
+    return p.life > 0;
+  });
+  floaters = floaters.filter(f => {
+    f.y -= 34 * dt; f.life -= dt;
+    return f.life > 0;
+  });
+
+  draw();
   rafId = requestAnimationFrame(loop);
 }
 
 function start() {
-  ensureAudio();
   reset();
   overlay.style.display = 'none';
-  statsEl.style.display = 'none';
-  pauseBtn.textContent = '⏸ 一時停止';
-  mode = 'countdown';
-  countdownT = 3;
-  lastCountShown = 4;
+  playing = true;
   lastTime = performance.now();
-  cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(loop);
-  draw(performance.now());
+  draw();
 }
 
-function rankOf(s) {
-  if (s >= 60) return 'S';
-  if (s >= 45) return 'A';
-  if (s >= 32) return 'B';
-  if (s >= 20) return 'C';
-  return 'D';
+function grade(score) {
+  if (score >= 120) return 'S';
+  if (score >= 80) return 'A';
+  if (score >= 45) return 'B';
+  return 'C';
 }
 
 function finish() {
-  mode = 'finished';
+  if (!playing) return;
+  playing = false;
   cancelAnimationFrame(rafId);
-  if (score > best) {
-    best = score;
-    try { localStorage.setItem('hoshi-atsume-best', String(best)); } catch (e) { /* 保存できない環境では無視 */ }
-  }
-  sfx.finish();
-  ovTitle.textContent = 'おつかれさま！';
-  ovText.innerHTML = 'スコアは <b>' + score + ' 点</b> でした（星 ' + caught + ' 個）。<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
-  document.getElementById('st-score').textContent = score;
-  document.getElementById('st-rank').textContent = rankOf(score);
-  document.getElementById('st-combo').textContent = maxCombo;
-  document.getElementById('st-miss').textContent = misses;
-  document.getElementById('st-catch').textContent = caught;
-  document.getElementById('st-best').textContent = best;
-  document.getElementById('st-fever').textContent = feverCount + ' 回';
-  stageEl.classList.remove('fever');
-  statsEl.style.display = 'grid';
+  const total = starCatches + misses;
+  const acc = total ? Math.round(starCatches / total * 100) : 100;
+  ovTitle.textContent = 'ライフが尽きた…！';
+  ovText.innerHTML =
+    'スコアは <b style="color:#ffd94d">' + score + ' 点</b>（ランク <b style="color:#ff7ad9">' + grade(score) + '</b>）、生存時間は ' + Math.floor(elapsed) + ' 秒でした。<br>' +
+    '最大コンボ ' + maxCombo + ' ／ キャッチ ' + starCatches + ' ／ 取り逃がし ' + misses + '（命中率 ' + acc + '%）／ バクダン ' + bombHits + ' 回（うち落下バクダン ' + penaltyHits + ' 回・' + penaltyDropped + ' 個落下）／ 粉砕 ' + bombSmashes + ' 個<br>' +
+    'もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
   startBtn.textContent = 'もう一度あそぶ';
   overlay.style.display = 'flex';
-  draw(performance.now());
-}
-
-function togglePause() {
-  if (mode === 'playing' || mode === 'countdown') {
-    pausedFrom = mode;
-    mode = 'paused';
-    pauseBtn.textContent = '▶ 再開';
-    draw(performance.now());
-  } else if (mode === 'paused') {
-    mode = pausedFrom;
-    pauseBtn.textContent = '⏸ 一時停止';
-    lastTime = performance.now();
-  }
 }
 
 startBtn.addEventListener('click', start);
-pauseBtn.addEventListener('click', () => { ensureAudio(); togglePause(); });
-soundBtn.addEventListener('click', () => {
-  soundOn = !soundOn;
-  soundBtn.textContent = soundOn ? '🔊 音あり' : '🔇 音なし';
-  if (soundOn) { ensureAudio(); sfx.go(); }
-});
 
+// キー操作: ← → と A D の両対応。同時押しは相殺、離し漏れは blur で解除
+const KEYMAP = { ArrowLeft: 'left', ArrowRight: 'right', a: 'left', A: 'left', d: 'right', D: 'right' };
 document.addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft') { moveDir = -1; e.preventDefault(); }
-  if (e.key === 'ArrowRight') { moveDir = 1; e.preventDefault(); }
-  if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape')) togglePause();
-  if ((e.key === ' ' || e.key === 'Enter') && (mode === 'idle' || mode === 'finished')) {
-    e.preventDefault(); start();
-  }
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && (mode === 'playing' || mode === 'countdown')) togglePause();
+  if (KEYMAP[e.key]) keysDown.add(KEYMAP[e.key]);
+  if (e.key === 'Shift') dash = true;
 });
 document.addEventListener('keyup', e => {
-  if (e.key === 'ArrowLeft' && moveDir === -1) moveDir = 0;
-  if (e.key === 'ArrowRight' && moveDir === 1) moveDir = 0;
+  if (KEYMAP[e.key]) keysDown.delete(KEYMAP[e.key]);
+  if (e.key === 'Shift') dash = false;
 });
+window.addEventListener('blur', () => { keysDown.clear(); dash = false; });
 
 // タップ／ドラッグで移動
 function pointerMove(e) {
-  if (mode !== 'playing' && mode !== 'countdown') return;
+  if (!playing) return;
   const rect = canvas.getBoundingClientRect();
   const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-  const nx = Math.max(player.r, Math.min(W - player.r, (clientX - rect.left) / rect.width * W));
-  player.tilt += Math.max(-0.2, Math.min(0.2, (nx - player.x) / 300));
-  player.x = nx;
+  player.x = (clientX - rect.left) / rect.width * W;
+  const pr = isWide() ? 26 : player.r;
+  player.x = Math.max(pr, Math.min(W - pr, player.x));
 }
 canvas.addEventListener('pointerdown', pointerMove);
 canvas.addEventListener('pointermove', e => { if (e.buttons) pointerMove(e); });
 
 // スマホ用ボタン
-function bindHold(id, dir) {
+function bindHold(id, dirName) {
   const el = document.getElementById(id);
-  const on = e => { e.preventDefault(); moveDir = dir; };
-  const off = () => { if (moveDir === dir) moveDir = 0; };
+  const on = e => { e.preventDefault(); keysDown.add(dirName); };
+  const off = () => { keysDown.delete(dirName); };
   el.addEventListener('pointerdown', on);
   el.addEventListener('pointerup', off);
   el.addEventListener('pointerleave', off);
-  el.addEventListener('pointercancel', off);
 }
-bindHold('leftBtn', -1);
-bindHold('rightBtn', 1);
+bindHold('leftBtn', 'left');
+bindHold('rightBtn', 'right');
 
 reset();
-draw(performance.now());
+draw();
 </script>
 </body>
 </html>
