@@ -171,7 +171,7 @@
   金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
   落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。<br>
   スペース長押しで攻撃。星（敵）を10体撃破ごとに惑星ボスが出現！</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span> ／ <span class="bonus">✦ 星座完成 +10</span> ／ <span class="bonus">✦ レア（水色）+3</span> ／ <span class="bonus">🩷ピンク星 6秒ビッグ化＆無敵</span></p>
+  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">コンボ5でフィーバー（ミスでコンボ半減）</span> ／ <span class="bonus">💨お邪魔系にかすると+2</span> ／ <span class="bonus">✦ 星座完成 +10</span> ／ <span class="bonus">✦ レア（水色）+3</span> ／ <span class="bonus">🩷ピンク星 6秒ビッグ化＆無敵</span></p>
 
   <div id="hud" class="col">
     <div>スコア <span id="score">0</span></div>
@@ -200,6 +200,7 @@
           <div>評価<b id="st-rank">-</b></div>
           <div>最大コンボ<b id="st-combo">0</b></div>
           <div>ミス<b id="st-miss">0</b></div>
+          <div>かすり<b id="st-graze">0</b></div>
           <div>キャッチ<b id="st-catch">0</b></div>
           <div>ベスト<b id="st-best">0</b></div>
           <div>フィーバー<b id="st-fever">0 回</b></div>
@@ -310,6 +311,7 @@ const sfx = {
   bossHit() { beep(180, 0.06, 'square', 0.05); },
   bossDown() { [784, 659, 523, 392, 262].forEach((f, i) => beep(f, 0.16, 'sine', 0.11, i * 0.09)); },
   catchStar(combo) { beep(520 + Math.min(combo, 12) * 35, 0.12, 'sine', 0.12); },
+  graze() { beep(1560, 0.06, 'sine', 0.06); beep(2090, 0.08, 'sine', 0.05, 0.04); },
   gold() { beep(880, 0.1, 'sine', 0.12); beep(1320, 0.16, 'sine', 0.12, 0.08); },
   dark() { beep(160, 0.25, 'sawtooth', 0.08); },
   miss() { beep(220, 0.1, 'triangle', 0.05); },
@@ -435,6 +437,7 @@ let firing = false;
 let lastShot = 0;
 let score, combo, maxCombo, caught, misses, feverCount;
 let goldCaught, hazardsAvoided, constellationDone;
+let grazeCount = 0; // かすり回数（リスク＆リターン: お邪魔系に近づくほど得）
 let feverTime = 0;
 let powerT = 0; // ピンクの星のビッグ化＆無敵の残り時間（PR #16）
 let stunT = 0; // お邪魔系を取った後の鈍足の残り時間（PR #16）
@@ -481,7 +484,8 @@ const BADGES = [
   { id: 'dodge',  name: 'よけ名人',       hint: 'お邪魔系を10個よける',     test: () => hazardsAvoided >= 10 },
   { id: 'nomiss', name: 'ノーミス',       hint: '10個以上キャッチしてミス0', test: () => caught >= 10 && misses === 0 },
   { id: 'rankA',  name: '星あつめ名人',   hint: '45点以上（A評価）',       test: () => score >= 45 },
-  { id: 'rankS',  name: 'Sランク',        hint: '60点以上（S評価）',       test: () => score >= 60 }
+  { id: 'rankS',  name: 'Sランク',        hint: '60点以上（S評価）',       test: () => score >= 60 },
+  { id: 'grazer', name: 'かすり名人',     hint: 'お邪魔系に8回かする',     test: () => grazeCount >= 8 }
 ];
 let unlockedBadges = new Set();
 try {
@@ -546,6 +550,7 @@ function reset() {
   stunT = 0;
   dash = false;
   goldCaught = 0; hazardsAvoided = 0; constellationDone = 0;
+  grazeCount = 0;
   defeats = 0; bossHpPool = 0; bossDownCount = 0;
   nextBossAt = BOSS_EVERY; bossNumber = 0; boss = null;
   firing = false; lastShot = 0;
@@ -607,7 +612,8 @@ function spawnStar(fromBoss) {
     speed: (110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0)) * diff().speed,
     rot: Math.random() * Math.PI * 2,
     drift: (Math.random() * 2 - 1) * 45, // 星のゆらぎ（PR #16）
-    phase: Math.random() * Math.PI * 2
+    phase: Math.random() * Math.PI * 2,
+    grazed: false
   });
 }
 
@@ -1189,11 +1195,21 @@ function onCatch(s) {
   }
 }
 
+// かすり: お邪魔系に当たらずに近づくと得点（リスクとリターンを隣り合わせに置く）
+function onGraze(s) {
+  const pts = feverTime > 0 ? 4 : 2;
+  score += pts;
+  grazeCount++;
+  burst(s.x, s.y, '#7ee8fa', 6);
+  popup(player.x, player.y - 30, 'かすり! +' + pts, '#7ee8fa');
+  sfx.graze();
+}
+
 function onMiss(s) {
   if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') { hazardsAvoided++; return; } // お邪魔系は落として正解
   misses++;
-  if (combo >= 2) popup(s.x, H - 14, 'コンボ終了', '#aab4e8');
-  combo = 0;
+  if (combo >= 4) popup(s.x, H - 14, 'コンボ半減', '#aab4e8');
+  combo = Math.floor(combo / 2);
   sfx.miss();
 }
 
@@ -1273,6 +1289,10 @@ function step(dt, now) {
     if (dx * dx + dy * dy < (s.r + pr) * (s.r + pr)) {
       onCatch(s);
       return false;
+    }
+    if ((s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') && !s.grazed) {
+      const gd = s.r + pr + 16;
+      if (dx * dx + dy * dy < gd * gd) { s.grazed = true; onGraze(s); }
     }
     if (s.y > H + 30) { onMiss(s); return false; }
     return true;
@@ -1369,6 +1389,7 @@ function finish() {
   document.getElementById('st-rank').textContent = rankOf(score);
   document.getElementById('st-combo').textContent = maxCombo;
   document.getElementById('st-miss').textContent = misses;
+  document.getElementById('st-graze').textContent = grazeCount;
   document.getElementById('st-catch').textContent = caught;
   document.getElementById('st-best').textContent = best;
   document.getElementById('st-fever').textContent = feverCount + ' 回';
