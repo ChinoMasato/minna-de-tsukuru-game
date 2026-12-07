@@ -583,7 +583,7 @@ function reset() {
   timeLeft = 30;
   combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
   feverTime = 0; powerT = 0; elapsed = 0;
-  goldCaught = 0; hazardsAvoided = 0;
+  goldCaught = 0; hazardsAvoided = 0; grazeCount3 = 0;
   bullets = []; defeats = 0; bossHpPool = 0; bossDownCount = 0;
   nextBossAt = 10; bossNumber = 0; firing = false; lastShot = 0;
   paused = false; counting = false;
@@ -639,7 +639,7 @@ function spawnStar(t, fromBossX) {
     mesh, kind, x, y: WORLD_H / 2 + 0.4, r: km.r, baseScale: km.scale || 1,
     trail: Math.random() * 0.05,
     speed: (110 + Math.random() * 120 + elapsed * 3) / SCALE * speedMul,
-    born: t, hp: STAR_HP[kind] || 0, maxHp: STAR_HP[kind] || 0, hitT: 0, deadByShot: false
+    born: t, hp: STAR_HP[kind] || 0, maxHp: STAR_HP[kind] || 0, hitT: 0, deadByShot: false, grazed: false
   });
 }
 
@@ -748,10 +748,18 @@ function onCatchStar(s) {
   }
 }
 
+let grazeCount3 = 0;
+function onGraze3(s) {
+  const pts = feverTime > 0 ? 4 : 2;
+  score += pts; scoreEl.textContent = score; grazeCount3++;
+  popup3('かすり! +' + pts, player.x, PLAYER_Y + 0.7, 1);
+  confettiBurst(s.x, s.y, 6, 0.5);
+  beep3(1560, 0.06, 'sine', 0.06);
+}
 function onMissStar(s) {
   if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') { hazardsAvoided++; return; }
   misses++;
-  combo = 0; comboEl.textContent = '0';
+  combo = Math.floor(combo / 2); comboEl.textContent = combo;
   streak = 0;
 }
 
@@ -984,6 +992,10 @@ function update(dt, t) {
       onCatchStar(s);
       scene.remove(s.mesh);
       return false;
+    }
+    if ((s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') && !s.grazed) {
+      const gd = s.r + pr + 0.35;
+      if (dx * dx + dy * dy < gd * gd) { s.grazed = true; onGraze3(s); }
     }
     if (s.y < -WORLD_H / 2 - 0.6) { onMissStar(s); scene.remove(s.mesh); return false; }
     return true;
