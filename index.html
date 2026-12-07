@@ -1429,5 +1429,128 @@ bindHold('rightBtn', 1);
 reset();
 draw(performance.now());
 </script>
+<style>
+/* === paruponi 演出レイヤー (pj-) : DOM観測のみ・本体ロジック無改造 === */
+#pj-vignette{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:5;box-shadow:inset 0 0 42px 18px rgba(255,30,50,.55);transition:opacity .3s}
+#pj-vignette.pj-on{opacity:1;animation:pj-pulse 1s ease-in-out infinite}
+#pj-vignette.pj-hard{animation-duration:.5s;box-shadow:inset 0 0 56px 26px rgba(255,20,40,.8)}
+@keyframes pj-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+#time.pj-beat{display:inline-block;color:#ff8296;animation:pj-beat .5s ease-in-out infinite}
+@keyframes pj-beat{0%,100%{transform:scale(1)}30%{transform:scale(1.3)}}
+#score.pj-pop{display:inline-block;animation:pj-pop .3s ease-out}
+@keyframes pj-pop{0%{transform:scale(1)}40%{transform:scale(1.45)}100%{transform:scale(1)}}
+#score.pj-best{color:#ffd94d;text-shadow:0 0 8px rgba(255,217,77,.95)}
+.pj-best-label{color:#ffd94d;font-size:12px;margin-left:6px;display:inline-block;animation:pj-label 1.6s ease-out forwards}
+@keyframes pj-label{0%{opacity:0;transform:translateY(4px)}20%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+#st-rank.pj-stamp{display:inline-block;animation:pj-stamp .45s cubic-bezier(.2,2.2,.4,1) both}
+@keyframes pj-stamp{0%{transform:scale(2.6) rotate(-14deg);opacity:0}60%{opacity:1}100%{transform:scale(1) rotate(-4deg);opacity:1}}
+.pj-mini-star{position:absolute;font-size:14px;pointer-events:none;z-index:6;animation:pj-fall .9s ease-in forwards}
+@keyframes pj-fall{to{transform:translateY(46px) rotate(160deg);opacity:0}}
+</style>
+<script>
+// === paruponi 演出レイヤー (pj-) : DOM観測のみ・本体ロジック無改造 ===
+(function () {
+  'use strict';
+  var scoreEl = document.getElementById('score');
+  var timeEl = document.getElementById('time');
+  var bestEl = document.getElementById('best');
+  var overlay = document.getElementById('overlay');
+  var stage = document.getElementById('stage');
+  var bossbar = document.getElementById('bossbar');
+  var statsEl = document.getElementById('stats');
+  var stScore = document.getElementById('st-score');
+  var stRank = document.getElementById('st-rank');
+  if (!scoreEl || !timeEl || !overlay || !stage) return;
+
+  var vig = document.createElement('div');
+  vig.id = 'pj-vignette';
+  stage.appendChild(vig);
+
+  var lastScore = 0, bestAtStart = null, bestCelebrated = false, resultDone = false;
+
+  function num(el) { var n = parseInt(el && el.textContent, 10); return isNaN(n) ? 0 : n; }
+  function inGame() { return overlay.style.display === 'none'; }
+  function bossActive() { return !!(bossbar && bossbar.style.display === 'block'); }
+
+  function celebrateBest() {
+    scoreEl.classList.add('pj-best');
+    var label = document.createElement('span');
+    label.className = 'pj-best-label';
+    label.textContent = 'ベスト更新！';
+    scoreEl.parentNode.appendChild(label);
+    setTimeout(function () { label.remove(); scoreEl.classList.remove('pj-best'); }, 1600);
+  }
+
+  function tick() {
+    var t = num(timeEl);
+    var low = inGame() && !bossActive() && t <= 10 && t >= 1;
+    vig.classList.toggle('pj-on', low);
+    vig.classList.toggle('pj-hard', low && t <= 5);
+    timeEl.classList.toggle('pj-beat', low && t <= 5);
+
+    var s = num(scoreEl);
+    if (inGame()) {
+      if (bestAtStart === null) { bestAtStart = num(bestEl); bestCelebrated = false; }
+      if (s > lastScore) {
+        scoreEl.classList.remove('pj-pop');
+        void scoreEl.offsetWidth;
+        scoreEl.classList.add('pj-pop');
+      }
+      if (!bestCelebrated && bestAtStart > 0 && s > bestAtStart) {
+        bestCelebrated = true;
+        celebrateBest();
+      }
+    } else {
+      bestAtStart = null;
+    }
+    lastScore = s;
+  }
+
+  function sprinkle() {
+    for (var i = 0; i < 10; i++) {
+      var s = document.createElement('span');
+      s.className = 'pj-mini-star';
+      s.textContent = '★';
+      s.style.left = (15 + Math.random() * 70) + '%';
+      s.style.top = '6%';
+      s.style.color = i % 2 ? '#ffd94d' : '#8fd0ff';
+      s.style.animationDelay = (Math.random() * 0.25) + 's';
+      overlay.appendChild(s);
+      setTimeout(function (el) { el.remove(); }, 1500, s);
+    }
+  }
+
+  function runResult() {
+    if (!stScore || !stRank) return;
+    var finalScore = num(stScore);
+    var t0 = performance.now(), dur = 800;
+    function step(now) {
+      var p = Math.min(1, (now - t0) / dur);
+      var eased = 1 - Math.pow(1 - p, 3);
+      stScore.textContent = Math.round(finalScore * eased);
+      if (p < 1) { requestAnimationFrame(step); return; }
+      stScore.textContent = finalScore;
+      stRank.classList.remove('pj-stamp');
+      void stRank.offsetWidth;
+      stRank.classList.add('pj-stamp');
+      sprinkle();
+    }
+    requestAnimationFrame(step);
+  }
+
+  function checkResult() {
+    var shown = overlay.style.display === 'flex' && statsEl && statsEl.style.display === 'grid';
+    if (shown && !resultDone) { resultDone = true; runResult(); }
+    if (!shown) resultDone = false;
+  }
+
+  var mo = new MutationObserver(function () { tick(); checkResult(); });
+  [scoreEl, timeEl, bestEl, overlay, statsEl].forEach(function (el) {
+    if (el) mo.observe(el, { childList: true, characterData: true, attributes: true, attributeFilter: ['style'] });
+  });
+  setInterval(function () { tick(); checkResult(); }, 250);
+  tick();
+})();
+</script>
 </body>
 </html>
