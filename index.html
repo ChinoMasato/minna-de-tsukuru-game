@@ -15,15 +15,22 @@
   h1 { font-size: 22px; margin: 8px 0 4px; letter-spacing: .05em; }
   p.sub { color: #aab4e8; font-size: 13px; margin-bottom: 12px; text-align: center; }
   #hud {
-    display: flex; gap: 24px; font-size: 18px; font-weight: bold;
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 18px; font-size: 17px; font-weight: bold;
     margin-bottom: 10px;
   }
   #hud span { color: #ffd94d; }
+  #hud span.fever-text { color: #ff6b9d; }
   #stage {
     position: relative; width: min(92vw, 480px); aspect-ratio: 3 / 4;
     max-height: 62vh;
     background: linear-gradient(#1b2650, #0c1230);
     border: 2px solid #3a4a8f; border-radius: 12px; overflow: hidden;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  #stage.fever {
+    border-color: #ffd94d;
+    box-shadow: 0 0 20px rgba(255, 217, 77, .45);
   }
   canvas { width: 100%; height: 100%; display: block; }
   #overlay {
@@ -55,6 +62,7 @@
 
   <div id="hud">
     <div>スコア <span id="score">0</span></div>
+    <div>コンボ <span id="combo">0</span></div>
     <div>のこり <span id="time">30</span> 秒</div>
   </div>
 
@@ -62,7 +70,11 @@
     <canvas id="game" width="360" height="480"></canvas>
     <div id="overlay">
       <h2 id="ov-title">星あつめ</h2>
-      <p id="ov-text">プレイヤー（●）を動かして、落ちてくる星（★）をキャッチしよう。<br>キーボードの ← → キー、または画面タップ／ボタンで移動。</p>
+      <p id="ov-text">
+        プレイヤー（●）を動かして、落ちてくる星（★）をキャッチしよう。<br>
+        落とさず<b>5連続</b>キャッチで<b style="color:#ffd94d">フィーバータイム</b>！（星大量＆スコア2倍）<br>
+        キーボードの ← → キー、または画面タップ／ボタンで移動。
+      </p>
       <button id="startBtn">スタート</button>
     </div>
   </div>
@@ -79,42 +91,80 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
 
+const stageEl = document.getElementById('stage');
 const scoreEl = document.getElementById('score');
+const comboEl = document.getElementById('combo');
 const timeEl = document.getElementById('time');
 const overlay = document.getElementById('overlay');
 const ovTitle = document.getElementById('ov-title');
 const ovText = document.getElementById('ov-text');
 const startBtn = document.getElementById('startBtn');
 
-let player, stars, score, timeLeft, playing, lastSpawn, lastTime, rafId;
+const FEVER_NEED = 5;       // フィーバー発動に必要な連続取得数
+const FEVER_DURATION = 5.0; // フィーバー継続時間（秒）
+
+let player, stars, particles, popups;
+let score, combo, feverTime, timeLeft, playing, lastSpawn, lastTime, rafId;
 let moveDir = 0;
 
 function reset() {
-  player = { x: W / 2, y: H - 42, r: 16, speed: 300 };
+  player = { x: W / 2, y: H - 32, r: 10, speed: 300 };
   stars = [];
+  particles = [];
+  popups = [];
   score = 0;
+  combo = 0;
+  feverTime = 0;
   timeLeft = 30;
   lastSpawn = 0;
   scoreEl.textContent = '0';
+  comboEl.textContent = '0';
+  comboEl.classList.remove('fever-text');
+  stageEl.classList.remove('fever');
   timeEl.textContent = '30';
 }
 
 function spawnStar(t) {
+  const isFever = feverTime > 0;
   stars.push({
-    x: 20 + Math.random() * (W - 40),
-    y: -20,
-    r: 13,
-    speed: 110 + Math.random() * 120 + (30 - timeLeft) * 3,
+    x: 12 + Math.random() * (W - 24),
+    y: -14,
+    r: 8,
+    speed: (isFever ? 150 : 110) + Math.random() * 120 + (30 - timeLeft) * 3,
     rot: Math.random() * Math.PI * 2,
+    color: isFever ? `hsl(${Math.random() * 60 + 35}, 100%, 65%)` : '#ffd94d',
     born: t
   });
 }
 
-function drawStar(x, y, r, rot) {
+function addCatchEffect(x, y, pts, isFever) {
+  const color = isFever ? '#ff6b9d' : '#ffd94d';
+  for (let i = 0; i < (isFever ? 10 : 6); i++) {
+    const a = (Math.PI * 2 * i) / (isFever ? 10 : 6) + Math.random() * 0.4;
+    const spd = 40 + Math.random() * 70;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: 0.4,
+      maxLife: 0.4,
+      color
+    });
+  }
+  popups.push({
+    x, y: y - 10,
+    text: isFever ? `+${pts} FEVER!` : `+${pts}`,
+    color: isFever ? '#ff85b3' : '#ffd94d',
+    life: 0.65,
+    maxLife: 0.65
+  });
+}
+
+function drawStar(x, y, r, rot, color) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
-  ctx.fillStyle = '#ffd94d';
+  ctx.fillStyle = color;
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const rad = i % 2 === 0 ? r : r * 0.45;
@@ -126,25 +176,103 @@ function drawStar(x, y, r, rot) {
   ctx.restore();
 }
 
-function draw() {
+function drawGauge() {
+  const barW = 140, barH = 8;
+  const bx = (W - barW) / 2, by = 14;
+
+  if (feverTime > 0) {
+    // フィーバー中のラベルと残り時間バー
+    ctx.fillStyle = '#ffd94d';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('★ FEVER TIME! スコア2倍 ★', W / 2, by + 24);
+
+    ctx.fillStyle = 'rgba(255,255,255,.2)';
+    ctx.fillRect(bx, by, barW, barH);
+    const ratio = feverTime / FEVER_DURATION;
+    const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
+    grad.addColorStop(0, '#ff6b9d');
+    grad.addColorStop(1, '#ffd94d');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx, by, barW * ratio, barH);
+  } else if (playing) {
+    // 通常時のコンボゲージ
+    ctx.fillStyle = 'rgba(255,255,255,.15)';
+    ctx.fillRect(bx, by, barW, barH);
+    ctx.fillStyle = '#57c7ff';
+    ctx.fillRect(bx, by, barW * (combo / FEVER_NEED), barH);
+
+    ctx.fillStyle = '#cdd6ff';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`FEVERまで あと ${FEVER_NEED - combo} 個`, W / 2, by + 22);
+  }
+}
+
+function draw(now) {
   ctx.clearRect(0, 0, W, H);
+
+  // フィーバー中の背景演出
+  if (feverTime > 0) {
+    const pulse = 0.14 + Math.sin(now * 0.01) * 0.06;
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, `rgba(255, 107, 157, ${pulse})`);
+    bgGrad.addColorStop(1, `rgba(255, 217, 77, ${pulse * 0.8})`);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   // 背景の小さな星空
-  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.fillStyle = feverTime > 0 ? 'rgba(255, 240, 150, .65)' : 'rgba(255,255,255,.35)';
   for (let i = 0; i < 24; i++) {
-    const x = (i * 67) % W, y = (i * 113) % H;
+    const x = (i * 67) % W;
+    const y = ((i * 113) + (feverTime > 0 ? now * 0.08 : 0)) % H;
     ctx.fillRect(x, y, 2, 2);
   }
-  for (const s of stars) drawStar(s.x, s.y, s.r, s.rot);
+
+  for (const s of stars) drawStar(s.x, s.y, s.r, s.rot, s.color);
+
+  // パーティクル
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // プレイヤーのフィーバーオーラ
+  if (feverTime > 0) {
+    ctx.strokeStyle = `rgba(255, 217, 77, ${0.6 + Math.sin(now * 0.02) * 0.3})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r + 5 + Math.sin(now * 0.02) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   // プレイヤー
-  ctx.fillStyle = '#57c7ff';
+  ctx.fillStyle = feverTime > 0 ? '#ffd94d' : '#57c7ff';
   ctx.beginPath();
   ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#0c2a44';
   ctx.beginPath();
-  ctx.arc(player.x - 5, player.y - 3, 2.4, 0, Math.PI * 2);
-  ctx.arc(player.x + 5, player.y - 3, 2.4, 0, Math.PI * 2);
+  ctx.arc(player.x - 3.2, player.y - 2, 1.5, 0, Math.PI * 2);
+  ctx.arc(player.x + 3.2, player.y - 2, 1.5, 0, Math.PI * 2);
   ctx.fill();
+
+  // スコアポップアップ
+  for (const pop of popups) {
+    ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+    ctx.fillStyle = pop.color;
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(pop.text, pop.x, pop.y);
+  }
+  ctx.globalAlpha = 1;
+
+  drawGauge();
 }
 
 function loop(t) {
@@ -156,24 +284,70 @@ function loop(t) {
   if (timeLeft <= 0) { finish(); return; }
   timeEl.textContent = Math.ceil(timeLeft);
 
-  if (t - lastSpawn > 520) { spawnStar(t); lastSpawn = t; }
+  if (feverTime > 0) {
+    feverTime = Math.max(0, feverTime - dt);
+    if (feverTime === 0) {
+      combo = 0;
+      comboEl.textContent = '0';
+      comboEl.classList.remove('fever-text');
+      stageEl.classList.remove('fever');
+    }
+  }
+
+  const spawnInterval = feverTime > 0 ? 190 : 520;
+  if (t - lastSpawn > spawnInterval) { spawnStar(t); lastSpawn = t; }
 
   player.x += moveDir * player.speed * dt;
   player.x = Math.max(player.r, Math.min(W - player.r, player.x));
 
   stars = stars.filter(s => {
     s.y += s.speed * dt;
-    s.rot += dt * 2;
+    s.rot += dt * (feverTime > 0 ? 4 : 2);
     const dx = s.x - player.x, dy = s.y - player.y;
     if (dx * dx + dy * dy < (s.r + player.r) * (s.r + player.r)) {
-      score++;
+      const isFever = feverTime > 0;
+      const pts = isFever ? 2 : 1;
+      score += pts;
       scoreEl.textContent = score;
+      addCatchEffect(s.x, s.y, pts, isFever);
+
+      if (!isFever) {
+        combo++;
+        comboEl.textContent = combo;
+        if (combo >= FEVER_NEED) {
+          feverTime = FEVER_DURATION;
+          comboEl.textContent = 'FEVER!';
+          comboEl.classList.add('fever-text');
+          stageEl.classList.add('fever');
+        }
+      }
       return false;
     }
-    return s.y < H + 30;
+    if (s.y >= H + 20) {
+      // 通常時に星を落としたら連続コンボをリセット
+      if (feverTime <= 0 && combo > 0) {
+        combo = 0;
+        comboEl.textContent = '0';
+      }
+      return false;
+    }
+    return true;
   });
 
-  draw();
+  particles = particles.filter(p => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    return p.life > 0;
+  });
+
+  popups = popups.filter(pop => {
+    pop.y -= 28 * dt;
+    pop.life -= dt;
+    return pop.life > 0;
+  });
+
+  draw(t);
   rafId = requestAnimationFrame(loop);
 }
 
@@ -183,15 +357,18 @@ function start() {
   playing = true;
   lastTime = performance.now();
   rafId = requestAnimationFrame(loop);
-  draw();
+  draw(lastTime);
 }
 
 function finish() {
   playing = false;
   cancelAnimationFrame(rafId);
+  feverTime = 0;
+  stageEl.classList.remove('fever');
+  comboEl.classList.remove('fever-text');
   timeEl.textContent = '0';
   ovTitle.textContent = 'おつかれさま！';
-  ovText.innerHTML = 'スコアは <b style="color:#ffd94d">' + score + ' 個</b> でした。<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
+  ovText.innerHTML = 'スコアは <b style="color:#ffd94d">' + score + ' 点</b> でした。<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
   startBtn.textContent = 'もう一度あそぶ';
   overlay.style.display = 'flex';
 }
@@ -231,7 +408,7 @@ bindHold('leftBtn', -1);
 bindHold('rightBtn', 1);
 
 reset();
-draw();
+draw(0);
 </script>
 </body>
 </html>
