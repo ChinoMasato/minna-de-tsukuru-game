@@ -70,6 +70,15 @@
     max-width: 100%; overflow-wrap: break-word;
   }
   #overlay p b { color: #ffd94d; }
+  .newrecord {
+    display: inline-block; color: #ffd94d; font-weight: bold; font-size: 18px;
+    letter-spacing: .06em; animation: nr-pop .6s ease-out;
+  }
+  @keyframes nr-pop {
+    0% { transform: scale(.4); opacity: 0; }
+    60% { transform: scale(1.25); opacity: 1; }
+    100% { transform: scale(1); }
+  }
   .stats {
     display: none; grid-template-columns: 1fr 1fr; gap: 8px;
     width: min(100%, 300px);
@@ -783,13 +792,14 @@ function rankOf(s) {
 function finish() {
   mode = 'finished';
   cancelAnimationFrame(rafId);
-  if (score > best) {
+  const isNewRecord = score > best && score > 0;
+  if (isNewRecord) {
     best = score;
     try { localStorage.setItem('hoshi-atsume-best', String(best)); } catch (e) { /* 保存できない環境では無視 */ }
   }
   sfx.finish();
   ovTitle.textContent = 'おつかれさま！';
-  ovText.innerHTML = 'スコアは <b>' + score + ' 点</b> でした（星 ' + caught + ' 個）。<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
+  ovText.innerHTML = (isNewRecord ? '<span class="newrecord">🎉 NEW RECORD!</span><br>' : '') + 'スコアは <b>' + score + ' 点</b> でした（星 ' + caught + ' 個）。<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
   document.getElementById('st-score').textContent = score;
   document.getElementById('st-rank').textContent = rankOf(score);
   document.getElementById('st-combo').textContent = maxCombo;
