@@ -172,6 +172,15 @@
   #controls button { user-select: none; -webkit-user-select: none; }
   #controls button.firing { background: #7a4ae2; }
   #badges { margin-top: 10px; font-size: 13px; color: #ffd94d; line-height: 1.7; display: none; max-width: 320px; text-align: center; }
+  #difficulty { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #difficulty button {
+    background: rgba(255, 255, 255, .09); color: #fff; font-size: 14px;
+    padding: 8px 16px; border: 1px solid rgba(255, 255, 255, .2); box-shadow: none;
+  }
+  #difficulty button.selected {
+    background: linear-gradient(180deg, #ffe97a, #ffb703); color: #221c00;
+    border-color: transparent;
+  }
 </style>
 </head>
 <body>
@@ -218,8 +227,14 @@
           <div>星座完成<b id="st-constellation">0 回</b></div>
           <div>撃破数<b id="st-kills">0</b></div>
           <div>ボス撃破<b id="st-boss">0</b></div>
+          <div>難易度<b id="st-diff">ふつう</b></div>
         </div>
         <div id="badges"></div>
+        <div id="difficulty">
+          <button type="button" data-diff="easy">かんたん</button>
+          <button type="button" data-diff="normal">ふつう</button>
+          <button type="button" data-diff="hard">むずかしい</button>
+        </div>
         <button id="startBtn">スタート</button>
       </div>
     </div>
@@ -456,8 +471,32 @@ let timeLeft, countdownT, lastCountShown;
 let lastSpawn, lastTime, rafId, shakeT, flashT, elapsed;
 let moveDir = 0;
 let pausedFrom = 'playing';
+// ---------- 難易度選択（ふつう＝従来のバランス、選択とベストは難易度ごとに保存） ----------
+const DIFFICULTIES = {
+  easy:   { label: 'かんたん',   speed: 0.8,  interval: 1.25, hazard: 0.6 },
+  normal: { label: 'ふつう',     speed: 1,    interval: 1,    hazard: 1 },
+  hard:   { label: 'むずかしい', speed: 1.25, interval: 0.8,  hazard: 1.5 }
+};
+let difficulty = 'normal';
+try {
+  const savedDiff = localStorage.getItem('hoshi-atsume-difficulty');
+  if (savedDiff && DIFFICULTIES[savedDiff]) difficulty = savedDiff;
+} catch (e) { /* 保存できない環境ではふつう */ }
+function diff() { return DIFFICULTIES[difficulty]; }
+function bestKey() {
+  // ふつうは従来のキーのまま（既存のベストを引き継ぐ）
+  return difficulty === 'normal' ? 'hoshi-atsume-best' : 'hoshi-atsume-best-' + difficulty;
+}
 let best = 0;
-try { best = Number(localStorage.getItem('hoshi-atsume-best')) || 0; } catch (e) { best = 0; }
+function loadBest() {
+  try { best = Number(localStorage.getItem(bestKey())) || 0; } catch (e) { best = 0; }
+}
+loadBest();
+function showDifficulty() {
+  document.querySelectorAll('#difficulty button').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.diff === difficulty);
+  });
+}
 
 // ---------- 実績バッジ（PR #11、ブラウザに保存、終了時に判定） ----------
 const BADGES = [
@@ -575,6 +614,11 @@ function updateHud() {
 // ---------- 星・演出 ----------
 function spawnStar(fromBoss) {
   const roll = Math.random();
+  // お邪魔系の出現帯を難易度で伸縮する（ふつうは従来どおり 0.17〜0.36）
+  const hz = diff().hazard;
+  const meteorEnd = 0.17 + 0.08 * hz;
+  const darkEnd = meteorEnd + 0.07 * hz;
+  const bombEnd = darkEnd + 0.04 * hz;
   let kind = 'normal';
   if (fromBoss) kind = 'dark';
   else if (roll < 0.012) kind = 'rainbow'; // にじ星 +10（ごくまれな隠し要素: 見つける楽しさ）
@@ -582,17 +626,17 @@ function spawnStar(fromBoss) {
   else if (roll < 0.10) kind = 'clock';
   else if (roll < 0.14) kind = 'big';
   else if (roll < 0.17) kind = 'pink';
-  else if (elapsed > 5 && roll < 0.25) kind = 'meteor';
-  else if (elapsed > 5 && roll < 0.32) kind = 'dark';
-  else if (elapsed > 5 && roll < 0.36) kind = 'bomb';
-  else if (roll < 0.43 + ((elapsed > 12 && score < 15) ? 0.06 : 0)) kind = 'gold'; // 苦戦中は金星を少し増やす（負け側への救済）
+  else if (elapsed > 5 && roll < meteorEnd) kind = 'meteor';
+  else if (elapsed > 5 && roll < darkEnd) kind = 'dark';
+  else if (elapsed > 5 && roll < bombEnd) kind = 'bomb';
+  else if (roll < bombEnd + 0.07 + ((elapsed > 12 && score < 15) ? 0.06 : 0)) kind = 'gold'; // 苦戦中は金星を少し増やす（負け側への救済）
   stars.push({
     kind: kind,
     hp: STAR_HP[kind] || 0, maxHp: STAR_HP[kind] || 0, hitT: 0,
     x: 22 + Math.random() * (W - 44),
     y: -22,
     r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : kind === 'pink' ? 12 : kind === 'rainbow' ? 12 : 10,
-    speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0),
+    speed: (110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0)) * diff().speed,
     rot: Math.random() * Math.PI * 2,
     drift: (Math.random() * 2 - 1) * 45, // 星のゆらぎ（PR #16）
     phase: Math.random() * Math.PI * 2,
@@ -1245,7 +1289,7 @@ function step(dt, now) {
       if (feverTime === 0) { stageEl.classList.remove('fever'); combo = 0; } // 終了時にコンボをリセット（PR #3）
     }
   }
-  const spawnInterval = boss ? 720 : (feverTime > 0 ? 190 : Math.max(300, 520 - elapsed * 7));
+  const spawnInterval = (boss ? 720 : (feverTime > 0 ? 190 : Math.max(300, 520 - elapsed * 7))) * diff().interval;
   if (now - lastSpawn > spawnInterval) { spawnStar(false); lastSpawn = now; }
 
   // 攻撃: 長押し中は一定間隔で弾を撃つ
@@ -1394,12 +1438,12 @@ function finish() {
   const isNewRecord = score > best && score > 0;
   if (isNewRecord) {
     best = score;
-    try { localStorage.setItem('hoshi-atsume-best', String(best)); } catch (e) { /* 保存できない環境では無視 */ }
+    try { localStorage.setItem(bestKey(), String(best)); } catch (e) { /* 保存できない環境では無視 */ }
   }
   sfx.finish();
   ovTitle.textContent = 'おつかれさま！';
   const nextRank = [[60, 'S'], [45, 'A'], [32, 'B'], [20, 'C']].find(([th]) => score < th);
-  ovText.innerHTML = (isNewRecord ? '<span class="newrecord">🎉 NEW RECORD!</span><br>' : '') + 'スコアは <b>' + score + ' 点</b> でした（星 ' + caught + ' 個）。'
+  ovText.innerHTML = (isNewRecord ? '<span class="newrecord">🎉 NEW RECORD!</span><br>' : '') + '難易度「' + diff().label + '」でスコアは <b>' + score + ' 点</b> でした（星 ' + caught + ' 個）。'
     + (nextRank ? '<br>あと <b>' + (nextRank[0] - score) + ' 点</b>で ' + nextRank[1] + 'ランク！ もう一回？' : '<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？');
   document.getElementById('st-score').textContent = score;
   document.getElementById('st-rank').textContent = rankOf(score);
@@ -1411,6 +1455,7 @@ function finish() {
   document.getElementById('st-fever').textContent = feverCount + ' 回';
   document.getElementById('st-kills').textContent = defeats;
   document.getElementById('st-boss').textContent = bossDownCount;
+  document.getElementById('st-diff').textContent = diff().label;
   const newly = checkBadges();
   document.getElementById('st-badges').textContent = unlockedBadges.size + ' / ' + BADGES.length;
   badgesEl.innerHTML = (newly.length
@@ -1439,6 +1484,17 @@ function togglePause() {
 }
 
 startBtn.addEventListener('click', start);
+document.querySelectorAll('#difficulty button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    difficulty = btn.dataset.diff;
+    try { localStorage.setItem('hoshi-atsume-difficulty', difficulty); } catch (e) { /* 保存できない環境では無視 */ }
+    loadBest();
+    showDifficulty();
+    bestEl.textContent = best;
+    btn.blur();
+  });
+});
+showDifficulty();
 pauseBtn.addEventListener('click', () => { ensureAudio(); togglePause(); });
 soundBtn.addEventListener('click', () => {
   soundOn = !soundOn;
