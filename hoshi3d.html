@@ -306,6 +306,75 @@ let nextBossAt = 10, bossNumber = 0, boss = null;
 let firing = false, lastShot = 0;
 let counting = false, cdUntil = 0, cdShown = 4, paused = false;
 let popupTextOverride = null;
+
+// ===== 星座（2D統合版 PR #15 を3Dへ移植） =====
+const CONSTELLATIONS = [
+  { name: '北斗七星', points: [[55,165],[95,153],[135,160],[168,143],[205,120],[250,107],[300,123]],
+    edges: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]] },
+  { name: 'カシオペア座', points: [[55,110],[115,165],[180,115],[245,165],[305,105]],
+    edges: [[0,1],[1,2],[2,3],[3,4]] },
+  { name: 'オリオン座', points: [[110,85],[250,85],[150,155],[180,165],[210,155],[125,230],[240,230]],
+    edges: [[0,2],[1,4],[2,3],[3,4],[2,5],[4,6]] }
+];
+let cIndex = 0, cLit = 0, cDone = 0;
+const cGroups = [];
+function buildConstellations() {
+  for (const c of CONSTELLATIONS) {
+    const g = new THREE.Group();
+    const markers = [];
+    const pts = c.points.map(pt => new THREE.Vector3((pt[0] * 2 - 1) * 3.1, (1 - pt[1] * 2) * 3.4 + 0.7, -3.4));
+    for (const v of pts) {
+      const mk = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0x445588, transparent: true, opacity: 0.8 })
+      );
+      mk.position.copy(v);
+      g.add(mk);
+      markers.push(mk);
+    }
+    const lp = [];
+    for (const e of c.edges) { lp.push(pts[e[0]], pts[e[1]]); }
+    const lg = new THREE.BufferGeometry().setFromPoints(lp);
+    const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x8fa3ff, transparent: true, opacity: 0.15 }));
+    g.add(line);
+    g.visible = false;
+    scene.add(g);
+    cGroups.push({ group: g, markers, line });
+  }
+  if (cGroups[0]) cGroups[0].group.visible = true;
+}
+function resetConstellations3() {
+  cIndex = 0; cLit = 0; cDone = 0;
+  cGroups.forEach((cg, i) => {
+    cg.group.visible = i === 0;
+    cg.line.material.opacity = 0.15;
+    for (const mk of cg.markers) {
+      mk.material.color.setHex(0x445588);
+      mk.material.opacity = 0.8;
+      mk.scale.setScalar(1);
+    }
+  });
+}
+function lightConstellation3() {
+  if (cIndex >= CONSTELLATIONS.length) return;
+  const cg = cGroups[cIndex];
+  if (!cg || cLit >= cg.markers.length) return;
+  const mk = cg.markers[cLit];
+  mk.material.color.setHex(0xffd94d);
+  mk.material.opacity = 1;
+  mk.scale.setScalar(1.9);
+  cLit++;
+  if (cLit >= cg.markers.length) {
+    cDone++;
+    score += 10; scoreEl.textContent = score;
+    popup3('✦ ' + CONSTELLATIONS[cIndex].name + '完成! +10', 0, 2.2, 1.2);
+    confettiBurst(0, 1.2, 26, 1.2);
+    playFanfare(false);
+    cg.line.material.opacity = 0.5;
+    cIndex++; cLit = 0;
+    if (cIndex < cGroups.length) cGroups[cIndex].group.visible = true;
+  }
+}
 let playerBodyMat = null;
 let matGold, matBig, matDark, matPink, meteorGeo, meteorMat, bombGeo, bombMat, clockTex;
 
@@ -480,6 +549,7 @@ function initThree() {
 
   playerGroup = makePlayer();
   scene.add(playerGroup);
+  buildConstellations();
 }
 
 function resize() {
@@ -517,6 +587,7 @@ function reset() {
   bullets = []; defeats = 0; bossHpPool = 0; bossDownCount = 0;
   nextBossAt = 10; bossNumber = 0; firing = false; lastShot = 0;
   paused = false; counting = false;
+  resetConstellations3();
   comboEl.textContent = '0';
   updateBossHud();
   lastSpawn = 0;
@@ -668,6 +739,7 @@ function onCatchStar(s) {
   score += pts; scoreEl.textContent = score;
   popupTextOverride = '+' + pts;
   countDefeat(s);
+  lightConstellation3();
   onCatchJuice(s, performance.now());
   if (combo >= 5 && feverTime <= 0) {
     feverTime = 5; feverCount++; combo = 0; comboEl.textContent = '0';
@@ -1058,7 +1130,7 @@ function finish() {
   }
   ovTitle.textContent = isNewBest ? '新記録！' : 'おつかれさま！';
   checkBadges3();
-  ovText.innerHTML = 'スコアは <b style="color:#ffd94d">' + score + ' 点</b>（ベスト ' + best + ' 点）でした。<br>キャッチ ' + caught + ' ／ 最大コンボ ' + maxCombo + ' ／ フィーバー ' + feverCount + ' 回 ／ ボス撃破 ' + bossDownCount + ' 体' + (newBadges.length ? '<br>🏅 新しい実績: ' + newBadges.join('、') : '') + '<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
+  ovText.innerHTML = 'スコアは <b style="color:#ffd94d">' + score + ' 点</b>（ベスト ' + best + ' 点）でした。<br>キャッチ ' + caught + ' ／ 最大コンボ ' + maxCombo + ' ／ フィーバー ' + feverCount + ' 回 ／ ボス撃破 ' + bossDownCount + ' 体 ／ 星座 ' + cDone + ' 完成' + (newBadges.length ? '<br>🏅 新しい実績: ' + newBadges.join('、') : '') + '<br>もう一度あそぶ？ それとも、みんなでこのゲームを改良する？';
   startBtn.textContent = 'もう一度あそぶ';
   setTimeout(() => { if (!playing) overlay.style.display = 'flex'; }, 800);
 }
